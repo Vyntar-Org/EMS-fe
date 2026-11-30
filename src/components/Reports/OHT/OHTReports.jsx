@@ -571,7 +571,7 @@ function reportPeriod(type, filters) {
 function reportUnit(type, meta, name) {
 	// These optional values come from the response itself. No inferred volume unit.
 	return type.runtime
-		? 'h'
+		? 'hr'
 		: getReportDisplayUnit({ unit: meta?.units?.[name] }) ||
 				getReportDisplayUnit(meta);
 }
@@ -633,7 +633,12 @@ function buildWaterReport(grouped, type, meta = {}) {
 			label: reportDateLabel(period, type.daily),
 			values: maps.map((values) => values.get(key) ?? null),
 		}));
-	return { machines, rows, periodHeading: type.daily ? 'Date' : 'Month' };
+	return {
+		machines,
+		rows,
+		periodHeading: type.daily ? 'Date' : 'Month',
+		stickyUnit: type.id === 'daily-running-hours',
+	};
 }
 
 // Adapter for the existing Water Reports table: one machine per row and one
@@ -661,11 +666,12 @@ function waterReportTable(model, search = '') {
 			},
 		];
 	});
+	const deviceColumnWidth = 160;
 	const tableColumns = [
 		{
 			accessorKey: 'device',
 			header: 'Device Name',
-			size: 160,
+			size: deviceColumnWidth,
 			meta: { sticky: 'left', fixedExport: true },
 		},
 		...(hasUnits
@@ -674,7 +680,13 @@ function waterReportTable(model, search = '') {
 						accessorKey: 'unit',
 						header: 'Unit',
 						size: 90,
-						meta: { fixedExport: true },
+						meta: {
+							fixedExport: true,
+							...(model.stickyUnit && {
+								sticky: 'left',
+								stickyOffset: deviceColumnWidth,
+							}),
+						},
 					},
 			  ]
 			: []),

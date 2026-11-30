@@ -11,8 +11,8 @@ import {
 import {
 	commandErrorMessage,
 	COMMAND_TIMEOUT_MS,
+	motorAcknowledgmentTimeoutMessage,
 	operationFailureMessage,
-	operationMessages,
 } from './motorOperation';
 
 // One instance per device, shared by all of its slave cards (including hidden
@@ -128,7 +128,11 @@ export default function useOHTMotorCommand({
 			return;
 		}
 		if (performance.now() >= operation.deadline) {
-			completeOperation(operation, operationMessages.unconfirmed, 'warning');
+			completeOperation(
+				operation,
+				motorAcknowledgmentTimeoutMessage(operation.action),
+				'warning'
+			);
 			return;
 		}
 		if (failedDialog) {
@@ -161,11 +165,15 @@ export default function useOHTMotorCommand({
 		}
 		const timer = setTimeout(
 			() =>
-				completeOperation(operation, operationMessages.unconfirmed, 'warning'),
+				completeOperation(
+					operation,
+					motorAcknowledgmentTimeoutMessage(operation.action),
+					'warning'
+				),
 			Math.max(0, operation.deadline - performance.now())
 		);
 		return () => clearTimeout(timer);
-	}, [operation?.token]);
+	}, [operation?.token, operation?.commandId]);
 	function dismissDialog() {
 		setOutcome(null);
 		if (outcome) {
@@ -298,7 +306,11 @@ export default function useOHTMotorCommand({
 		} catch (failure) {
 			if (mounted.current) {
 				if (performance.now() >= started.deadline) {
-					completeOperation(started, operationMessages.unconfirmed, 'warning');
+					completeOperation(
+						started,
+						motorAcknowledgmentTimeoutMessage(started.action),
+						'warning'
+					);
 				} else {
 					completeOperation(
 						started,
@@ -394,8 +406,7 @@ export function waterCommandFailure(operation, command, machines) {
 		return null;
 	}
 	const statusFailure =
-		command?.status === 'FAILED' &&
-		matchesCommandId(command, commandId)
+		command?.status === 'FAILED' && matchesCommandId(command, commandId)
 			? command
 			: null;
 	const latest = matchingWaterCommand(machines, operation);

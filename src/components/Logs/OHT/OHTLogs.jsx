@@ -466,7 +466,7 @@ export default function OHTLogs() {
 							}
 						}}
 						paginationProps={{
-							rowsPerPageOptions: [25, 50, 100],
+							rowsPerPageOptions: [25, 50, 100, 150, 200],
 							slotProps: {
 								actions: {
 									nextButton: { disabled: loading || !meta?.has_more },

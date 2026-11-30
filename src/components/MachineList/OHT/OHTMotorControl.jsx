@@ -1,10 +1,21 @@
 import {
 	AutorenewRounded,
+	CloseRounded,
 	StopRounded,
 	WarningRounded,
 } from '@mui/icons-material';
-import { Box, CircularProgress, Tooltip, Typography } from '@mui/material';
+import {
+	Box,
+	CircularProgress,
+	ClickAwayListener,
+	IconButton,
+	Paper,
+	Popper,
+	Tooltip,
+	Typography,
+} from '@mui/material';
 import { useQuery } from '@tanstack/react-query';
+import { useEffect, useId, useRef, useState } from 'react';
 
 import { commandErrorMessage } from '../../OHT/motorOperation';
 import {
@@ -27,6 +38,10 @@ export default function OHTMotorControl({
 	failed,
 	onRequest,
 }) {
+	const [failureAnchor, setFailureAnchor] = useState(null);
+	const hoverTimeout = useRef(null);
+	useEffect(() => () => clearTimeout(hoverTimeout.current), []);
+	const failureId = useId();
 	const waiting = Boolean(
 		control?.dialog &&
 			!control.dialog.severity &&
@@ -54,9 +69,11 @@ export default function OHTMotorControl({
 			: '');
 	const lastCommand = machine.last_command;
 	const lastCommandId = lastCommand?.id ?? lastCommand?.command_id;
+	const hasLastCommandId =
+		lastCommandId !== undefined && lastCommandId !== null;
 	const statusCommand = control?.command;
 	const matchingStatusFailure =
-		lastCommandId != null &&
+		hasLastCommandId &&
 		String(lastCommandId) === String(statusCommand?.id) &&
 		statusCommand?.status === 'FAILED';
 	const reportedFailure =
@@ -88,7 +105,7 @@ export default function OHTMotorControl({
 				machine.device_uid &&
 				hasFailedCommand &&
 				!preview &&
-				lastCommandId != null &&
+				hasLastCommandId &&
 				!reportedError &&
 				!observedError
 		),
@@ -102,27 +119,61 @@ export default function OHTMotorControl({
 		(failedStatus.data?.status === 'FAILED'
 			? commandErrorMessage(failedStatus.data)
 			: '');
-	const tooltip = hasFailedCommand ? (
-		<Box sx={{ overflowWrap: 'anywhere' }}>
-			<Box
-				sx={{
-					display: 'flex',
-					alignItems: 'center',
-					gap: 0.5,
-					fontWeight: 700,
-				}}
-			>
-				<WarningRounded
-					sx={{ fontSize: 16, color: '#F59E0B', flexShrink: 0 }}
-				/>
-				Motor Command Failed
-			</Box>
-			<Box sx={{ mt: 0.5, whiteSpace: 'pre-wrap' }}>{commandError}</Box>
-			{controlHint && <Box sx={{ mt: 0.75 }}>{controlHint}</Box>}
-		</Box>
-	) : (
-		controlHint
+	const commandValue = String(
+		lastCommand?.command ??
+			(matchingStatusFailure ? statusCommand?.command : undefined) ??
+			failedStatus.data?.command ??
+			(hasLastCommandId &&
+			String(control?.dialog?.commandId) === String(lastCommandId)
+				? control.dialog.action
+				: undefined) ??
+			''
+	)
+		.trim()
+		.toUpperCase();
+	const commandVerb = ['1', 'ON'].includes(commandValue)
+		? 'start'
+		: ['0', 'OFF'].includes(commandValue)
+		  ? 'stop'
+		  : null;
+	const failureTitle = commandVerb
+		? `Motor ${commandVerb === 'start' ? 'Start' : 'Stop'} Failure`
+		: 'Motor Command Failed';
+	const failureMessage = commandVerb
+		? `The motor failed to ${commandVerb} after receiving the ${
+				commandVerb === 'start' ? 'ON' : 'OFF'
+		  } command. Please inspect the motor and control system.`
+		: commandError || 'Please inspect the motor and control system.';
+	const failureOpen = Boolean(
+		hasFailedCommand &&
+			failureAnchor &&
+			failureAnchor.commandId === lastCommandId
 	);
+	function showFailure(event, pinned) {
+		clearTimeout(hoverTimeout.current);
+		const element = event.currentTarget.parentElement;
+		setFailureAnchor((previous) =>
+			previous?.pinned && !pinned
+				? previous
+				: { element, commandId: lastCommandId, pinned }
+		);
+	}
+	function scheduleFailureClose() {
+		clearTimeout(hoverTimeout.current);
+		hoverTimeout.current = setTimeout(() => {
+			setFailureAnchor((previous) => (previous?.pinned ? previous : null));
+		}, 150);
+	}
+	function dismissFailure(event) {
+		if (event.type === 'keydown' && event.key !== 'Escape') {
+			return;
+		}
+		clearTimeout(hoverTimeout.current);
+		setFailureAnchor(null);
+		if (event.type === 'keydown' || event.type === 'click') {
+			failureAnchor?.element.querySelector('button[aria-haspopup]')?.focus();
+		}
+	}
 	const isRunning = state.motor === 'Running';
 	const feedback = updating
 		? progressLabel
@@ -238,7 +289,7 @@ export default function OHTMotorControl({
 					</Box>
 				</Box>
 				<Tooltip
-					title={tooltip}
+					title={failureOpen ? '' : controlHint}
 					describeChild
 					placement="top"
 					slotProps={{
@@ -258,16 +309,23 @@ export default function OHTMotorControl({
 						}`}
 					>
 						{hasFailedCommand && (
-							<WarningRounded
-								aria-hidden="true"
+							<IconButton
+								aria-label={`Show ${failureTitle.toLowerCase()} details`}
+								aria-haspopup="dialog"
+								aria-expanded={failureOpen}
+								aria-controls={failureOpen ? failureId : undefined}
+								onMouseEnter={(event) => showFailure(event, false)}
+								onMouseLeave={scheduleFailureClose}
+								onClick={(event) => showFailure(event, true)}
+								onKeyDown={dismissFailure}
 								sx={{
-									fontSize: 18,
-									color: '#F59E0B',
-									borderRadius: 1,
-									backgroundColor: 'rgba(245, 158, 11, 0.12)',
+									p: 0.5,
+									color: '#ffb900',
 									flexShrink: 0,
 								}}
-							/>
+							>
+								<WarningRounded sx={{ fontSize: 20 }} />
+							</IconButton>
 						)}
 						<Box
 							component="button"
@@ -334,6 +392,111 @@ export default function OHTMotorControl({
 						</Box>
 					</span>
 				</Tooltip>
+				<Popper
+					open={failureOpen}
+					anchorEl={failureAnchor?.element}
+					placement="top-end"
+					modifiers={[
+						{ name: 'offset', options: { offset: [0, 6] } },
+						{ name: 'preventOverflow', options: { padding: 8 } },
+					]}
+					sx={{ zIndex: (theme) => theme.zIndex.tooltip }}
+				>
+					<ClickAwayListener
+						onClickAway={(event) => {
+							if (!failureAnchor?.element.contains(event.target)) {
+								setFailureAnchor(null);
+							}
+						}}
+					>
+						<Paper
+							id={failureId}
+							role="dialog"
+							aria-labelledby={`${failureId}-title`}
+							aria-describedby={`${failureId}-description`}
+							onMouseEnter={() => clearTimeout(hoverTimeout.current)}
+							onMouseLeave={scheduleFailureClose}
+							onKeyDown={dismissFailure}
+							sx={{
+								width: 300,
+								maxWidth: 'calc(100vw - 16px)',
+								px: 1.25,
+								py: 0.75,
+								border: '1px solid #555',
+								borderRadius: '12px',
+								background: 'linear-gradient(135deg, #222, #171717)',
+								color: '#fff',
+								boxShadow: '0 3px 10px #0005',
+							}}
+						>
+							<Box display="flex" alignItems="stretch" gap={1.25}>
+								<Box
+									display="flex"
+									alignItems="center"
+									pr={1.25}
+									sx={{ borderRight: '1px solid #fff' }}
+								>
+									<WarningRounded sx={{ color: '#ffc400', fontSize: 26 }} />
+								</Box>
+								<Box flex={1} minWidth={0} sx={{ overflowWrap: 'anywhere' }}>
+									<Typography
+										id={`${failureId}-title`}
+										fontWeight={800}
+										color="#ffc400"
+										lineHeight={1.15}
+										sx={{ fontSize: 14 }}
+									>
+										{failureTitle}
+									</Typography>
+									<Typography
+										id={`${failureId}-description`}
+										variant="body2"
+										fontSize={12}
+										lineHeight={1.2}
+										mt={0.25}
+									>
+										{failureMessage}
+									</Typography>
+								</Box>
+								<IconButton
+									aria-label="Close motor failure details"
+									size="small"
+									onClick={dismissFailure}
+									sx={{
+										alignSelf: 'flex-start',
+										color: '#fff',
+										bgcolor: '#ffffff33',
+										'&:hover, &:focus-visible': { bgcolor: '#ffffff55' },
+									}}
+								>
+									<CloseRounded sx={{ fontSize: 16 }} />
+								</IconButton>
+							</Box>
+							<Box
+								display="flex"
+								justifyContent="center"
+								mt={0.75}
+								pt={0.5}
+								sx={{ borderTop: '1px solid #fff' }}
+							>
+								<Typography
+									variant="body2"
+									fontSize={12}
+									fontWeight={800}
+									display="flex"
+									alignItems="center"
+									gap={0.75}
+									px={1.5}
+									py={0.25}
+									sx={{ bgcolor: '#d90416', borderRadius: 999 }}
+								>
+									<WarningRounded fontSize="small" />
+									On-site inspection required.
+								</Typography>
+							</Box>
+						</Paper>
+					</ClickAwayListener>
+				</Popper>
 			</Box>
 		</Box>
 	);

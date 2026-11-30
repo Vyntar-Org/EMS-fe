@@ -1,4 +1,11 @@
-import { Alert, Box, Button, MenuItem, Stack, TextField } from '@mui/material';
+import {
+	Alert,
+	Box,
+	Button,
+	MenuItem,
+	TextField,
+	Typography,
+} from '@mui/material';
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 
@@ -18,10 +25,10 @@ const parameters = [
 	{ label: 'Totalizer', value: 'totalizer' },
 ];
 const colors = [APP_ACCENT_COLOR.WATER];
+const TREND_HOURS = 6;
 
 export default function OHTMachineTrend({ machine, scope }) {
 	const [parameter, setParameter] = useState('tank_level');
-	const [hours, setHours] = useState(24);
 	const trend = useQuery({
 		queryKey: [
 			'water-monitor',
@@ -29,10 +36,10 @@ export default function OHTMachineTrend({ machine, scope }) {
 			'machine-trend',
 			machine.slave_id,
 			parameter,
-			hours,
+			TREND_HOURS,
 		],
 		queryFn: ({ signal }) =>
-			getWaterTrend({ slaveId: machine.slave_id, parameter, hours, signal }),
+			getWaterTrend({ slaveId: machine.slave_id, parameter, signal }),
 		retry: false,
 	});
 	const label = parameters.find((item) => item.value === parameter).label;
@@ -45,10 +52,10 @@ export default function OHTMachineTrend({ machine, scope }) {
 	const title = waterMachineTitle(machine);
 	return (
 		<Box minWidth={0}>
-			<Stack direction="row" spacing={1.5} sx={{ maxWidth: 420, pt: 1 }}>
+			<Box display="flex" alignItems="center" flexWrap="wrap" gap={1.5} pt={1}>
 				<TextField
 					select
-					fullWidth
+					sx={{ width: 210, maxWidth: '100%' }}
 					label="Parameter"
 					size="small"
 					value={parameter}
@@ -60,21 +67,10 @@ export default function OHTMachineTrend({ machine, scope }) {
 						</MenuItem>
 					))}
 				</TextField>
-				<TextField
-					select
-					fullWidth
-					label="Period"
-					size="small"
-					value={hours}
-					onChange={(event) => setHours(Number(event.target.value))}
-				>
-					{[6, 12, 24, 48, 168].map((value) => (
-						<MenuItem key={value} value={value}>
-							{value === 168 ? '7 days' : `${value} hours`}
-						</MenuItem>
-					))}
-				</TextField>
-			</Stack>
+				<Typography variant="body2" color="text.secondary">
+					Last {TREND_HOURS} hours
+				</Typography>
+			</Box>
 			<Box
 				height={{
 					xs: 'min(320px, calc(90dvh - 140px))',
@@ -113,11 +109,15 @@ export default function OHTMachineTrend({ machine, scope }) {
 	);
 }
 
-async function getWaterTrend({ slaveId, parameter, hours = 24, signal }) {
+async function getWaterTrend({ slaveId, parameter, signal }) {
 	if (!['tank_level', 'flowrate', 'totalizer'].includes(parameter)) {
 		throw new Error('Unsupported trend parameter.');
 	}
-	const params = new URLSearchParams({ slave_id: slaveId, parameter, hours });
+	const params = new URLSearchParams({
+		slave_id: slaveId,
+		parameter,
+		hours: TREND_HOURS,
+	});
 	const response = await api.get(
 		`${API_URLS.WATER_MONITORING_TREND}?${params}`,
 		{ signal }

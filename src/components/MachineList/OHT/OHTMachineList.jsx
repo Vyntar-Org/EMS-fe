@@ -55,8 +55,9 @@ import MotorOperationDialog from './MotorOperationDialog';
 import OHTMachineCard from './OHTMachineCard';
 import OHTMachineTrend from './OHTMachineTrend';
 
-const controlTypeUnconfirmed =
-	'The final control type change result could not be confirmed within 60 seconds. Please check the current control setting.';
+const controlTypeUnconfirmed = `No gateway acknowledgment was received for the control type change within ${
+	COMMAND_TIMEOUT_MS / 1000
+} seconds. Check the current control setting before trying again.`;
 
 const MOTOR_FEEDBACK_PENDING = { loading: true };
 
@@ -554,89 +555,7 @@ export default function OHTMachineList() {
 							}}
 						/>
 					</Box>
-					<Stack
-						direction="row"
-						alignItems="center"
-						spacing={1}
-						sx={{
-							gridArea: 'updated',
-							width: 'fit-content',
-							maxWidth: '100%',
-							minHeight: 44,
-							pl: 1,
-							pr: 0.5,
-							py: 0.375,
-							border: '1px solid',
-							borderColor: 'divider',
-							borderRadius: 999,
-							bgcolor: 'background.paper',
-							boxShadow: 1,
-						}}
-					>
-						<ScheduleRounded
-							fontSize="small"
-							color="primary"
-							aria-hidden="true"
-						/>
-						<Typography
-							variant="caption"
-							fontWeight={600}
-							lineHeight={1.3}
-							sx={{ minWidth: 0, fontVariantNumeric: 'tabular-nums' }}
-						>
-							<Box component="span" fontWeight={800} mr={0.75}>
-								Last Updated:
-							</Box>
-							{dashboard.dataUpdatedAt ? (
-								<time
-									dateTime={new Date(dashboard.dataUpdatedAt).toISOString()}
-								>
-									{formatTimestamp(dashboard.dataUpdatedAt)}
-								</time>
-							) : (
-								'?'
-							)}
-						</Typography>
-						<Box
-							sx={{
-								flexShrink: 0,
-								borderInlineStart: '1px solid',
-								borderColor: 'divider',
-								pl: 1,
-							}}
-						>
-							<Tooltip title="Refresh machines">
-								<span>
-									<IconButton
-										aria-label="Refresh machines"
-										disabled={dashboard.isFetching}
-										onClick={() => dashboard.refetch({ cancelRefetch: false })}
-										sx={{
-											width: 36,
-											height: 36,
-											color: 'primary.contrastText',
-											bgcolor: 'primary.main',
-											'&:hover': { bgcolor: 'primary.dark' },
-											'&.Mui-disabled': {
-												color: 'primary.contrastText',
-												bgcolor: 'primary.main',
-											},
-										}}
-									>
-										{dashboard.isFetching ? (
-											<CircularProgress
-												size={19}
-												color="inherit"
-												aria-label="Refreshing machines"
-											/>
-										) : (
-											<RefreshRounded />
-										)}
-									</IconButton>
-								</span>
-							</Tooltip>
-						</Box>
-					</Stack>
+
 					<Stack
 						direction="row"
 						spacing={0.75}
