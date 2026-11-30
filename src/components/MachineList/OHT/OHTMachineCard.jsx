@@ -278,26 +278,7 @@ const OHTMachineCard = memo(function OHTMachineCard({
 						failed={failed}
 						onRequest={onMotorRequest}
 					/>
-					{status === 'Offline' && (
-						<Box data-water-ui="offline-note">
-							<Box data-water-ui="offline-icon">
-								<WifiOffRounded />
-							</Box>
-							<Box data-water-ui="notice-copy">
-								<Typography data-water-ui="notice-title">
-									Device offline &mdash; showing last reported readings
-								</Typography>
-								<Typography data-water-ui="notice-detail">
-									<MemoryRounded /> Motor feedback:{' '}
-									{state.motor === 'Unknown'
-										? 'Unavailable'
-										: `${
-												state.motor === 'Stopped' ? 'Stop' : state.motor
-										  } (last reported)`}
-								</Typography>
-							</Box>
-						</Box>
-					)}
+					
 					{machine.alerts?.map((alert) => {
 						const label = alert.replaceAll('_', ' ');
 						const levelLabel = label.trim().toLowerCase();
