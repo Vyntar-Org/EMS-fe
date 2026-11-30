@@ -3,6 +3,7 @@ import { useLocation } from 'react-router-dom';
 
 import EnergyReports from '../components/Reports/EnergyReports';
 import FlowMeterReports from '../components/Reports/FlowMeterReports';
+import STPReports from '../components/Reports/STPReports';
 import FuelReports from '../components/Reports/FuelReports';
 import OHTReports from '../components/Reports/OHT/OHTReports';
 import WaterReports from '../components/Reports/WaterReports';
@@ -16,6 +17,7 @@ const REPORTS_CONFIG = {
 	WATER: WaterReports,
 	FUEL: FuelReports,
 	FLOWMETER: FlowMeterReports,
+	STP: STPReports,
 	WEATHER: WeatherStationReports,
 };
 
