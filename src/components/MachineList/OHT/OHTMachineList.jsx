@@ -55,8 +55,9 @@ import MotorOperationDialog from './MotorOperationDialog';
 import OHTMachineCard from './OHTMachineCard';
 import OHTMachineTrend from './OHTMachineTrend';
 
-const controlTypeUnconfirmed =
-	'The final control type change result could not be confirmed within 60 seconds. Please check the current control setting.';
+const controlTypeUnconfirmed = `No gateway acknowledgment was received for the control type change within ${
+	COMMAND_TIMEOUT_MS / 1000
+} seconds. Check the current control setting before trying again.`;
 
 const MOTOR_FEEDBACK_PENDING = { loading: true };
 
@@ -554,7 +555,7 @@ export default function OHTMachineList() {
 							}}
 						/>
 					</Box>
-					
+
 					<Stack
 						direction="row"
 						spacing={0.75}

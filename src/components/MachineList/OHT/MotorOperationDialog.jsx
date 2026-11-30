@@ -227,11 +227,11 @@ export default function MotorOperationDialog({
 	} else if (operation) {
 		title = warning
 			? controlType
-				? 'Gateway Control Change Not Confirmed'
-				: 'Command Result Not Confirmed'
+				? 'Control Type Change Acknowledgment Timed Out'
+				: `Motor ${motorAction} Acknowledgment Timed Out`
 			: controlType
-			  ? 'Gateway Control Type Change Failed'
-			  : `Motor ${motorAction} Command Acknowledged but Failed to Execute`;
+			  ? `Couldn’t Switch to ${controlTypeName}`
+			  : `Couldn’t ${verb} the Motor`;
 	}
 
 	return (
@@ -346,7 +346,7 @@ export default function MotorOperationDialog({
 					)}
 					{operation && !loading && !success && (
 						<Alert
-							severity={operation.severity}
+							severity={warning ? 'error' : operation.severity}
 							sx={{ mt: 1, justifyContent: 'center', textAlign: 'center' }}
 						>
 							{operation.reason && (

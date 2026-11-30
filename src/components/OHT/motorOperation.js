@@ -1,5 +1,5 @@
 // Independent of backend command acknowledgment timeout.
-export const COMMAND_TIMEOUT_MS = 60_000;
+export const COMMAND_TIMEOUT_MS = 30_000;
 export const INLINE_CONTROL_LOADING_MS = 15_000;
 
 export const operationMessages = {
@@ -9,9 +9,15 @@ export const operationMessages = {
 	conflict: 'Another motor operation is in progress. Please wait.',
 	deliveryFailed:
 		'The motor request could not be sent. Please check the device connection.',
-	unconfirmed:
-		'The device response was received, but the final command result could not be confirmed. Please check the latest motor status.',
 };
+
+export function motorAcknowledgmentTimeoutMessage(action) {
+	return `No acknowledgment was received for the Motor ${
+		action === 1 ? 'ON' : 'OFF'
+	} command within ${
+		COMMAND_TIMEOUT_MS / 1000
+	} seconds. Check the latest motor status before trying again.`;
+}
 
 export function commandErrorMessage(command) {
 	const error = typeof command?.error === 'string' ? command.error.trim() : '';
