@@ -346,6 +346,15 @@ const STP_LOGS = {
 		`/applications/stp/logs/?download=${isDownload}&slave_id=${slaveId}&parameters=${parameters}&start_datetime=${start_datetime}&end_datetime=${end_datetime}&limit=${limit}&offset=${offset}`,
 };
 
+const STP_REPORTS = {
+	STP_REPORTS_DATE_WISE_CONSUMPTION_DATA: (year, month) =>
+		`/applications/stp/daily-reports/?month=${month}&year=${year}`,
+	STP_REPORTS_MONTH_WISE_CONSUMPTION_DATA: (year) =>
+		`/applications/stp/monthly-reports/?year=${year}`,
+	STP_REPORTS_DATE_WISE_READING_DATA: (year, month) =>
+		`/applications/stp/daily-reading-reports/?month=${month}&year=${year}`,
+};
+
 const WEATHER_SHARED = {
 	WEATHER_SLAVES_DATA: '/applications/weather/slaves/',
 };
@@ -530,6 +539,7 @@ export const API_URLS = {
 	...STP_MACHINE_LIST,
 	...STP_ANALYTICS,
 	...STP_LOGS,
+	...STP_REPORTS,
 	...WEATHER_SHARED,
 	...WEATHER_DASHBOARD,
 	...WEATHER_MACHINE_LIST,
