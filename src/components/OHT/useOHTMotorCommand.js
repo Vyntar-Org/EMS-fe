@@ -394,8 +394,7 @@ export function waterCommandFailure(operation, command, machines) {
 		return null;
 	}
 	const statusFailure =
-		command?.status === 'FAILED' &&
-		matchesCommandId(command, commandId)
+		command?.status === 'FAILED' && matchesCommandId(command, commandId)
 			? command
 			: null;
 	const latest = matchingWaterCommand(machines, operation);
