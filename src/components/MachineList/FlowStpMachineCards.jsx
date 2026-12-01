@@ -10,7 +10,7 @@ import {
 	getMachineCardKind,
 	getOperationalMetrics,
 	getWaterLevelMetrics,
-	isWaterQualityMetric,
+	getWaterQualityMetrics,
 	MACHINE_CARD_KIND,
 } from './machineCardClassification';
 
@@ -76,30 +76,32 @@ const FlowStpMachineCards = ({
 		);
 
 		if (cardKind === MACHINE_CARD_KIND.WATER_QUALITY) {
-			return operationalMetrics.filter(isWaterQualityMetric).map((metric) => (
-				<MachineGridItem
-					key={`${keyPrefix}-quality-${machineKey}-${
-						metric?.metric_key || metric?.label || 'metric'
-					}`}
-				>
-					<PremiumWaterQualityMonitorCard
-						title={machine?.card_name || ''}
-						status={machine?.status}
-						lastUpdated={machine?.last_updated}
-						metric={metric}
-						trendUrl={getTrendUrl(machine?.slave_id, metric?.metric_key)}
-						onOpenTrend={() =>
-							onOpenTrend(machine, [
-								{
-									value: metric?.metric_key,
-									desc: machine?.card_name,
-									label: metric?.label,
-								},
-							])
-						}
-					/>
-				</MachineGridItem>
-			));
+			return getWaterQualityMetrics(machine, operationalMetrics).map(
+				(metric) => (
+					<MachineGridItem
+						key={`${keyPrefix}-quality-${machineKey}-${
+							metric?.metric_key || metric?.label || 'metric'
+						}`}
+					>
+						<PremiumWaterQualityMonitorCard
+							title={machine?.card_name || ''}
+							status={machine?.status}
+							lastUpdated={machine?.last_updated}
+							metric={metric}
+							trendUrl={getTrendUrl(machine?.slave_id, metric?.metric_key)}
+							onOpenTrend={() =>
+								onOpenTrend(machine, [
+									{
+										value: metric?.metric_key,
+										desc: machine?.card_name,
+										label: metric?.label,
+									},
+								])
+							}
+						/>
+					</MachineGridItem>
+				)
+			);
 		}
 
 		if (cardKind === MACHINE_CARD_KIND.WATER_LEVEL) {
