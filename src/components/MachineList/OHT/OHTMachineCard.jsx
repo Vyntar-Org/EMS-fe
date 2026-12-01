@@ -278,7 +278,7 @@ const OHTMachineCard = memo(function OHTMachineCard({
 						failed={failed}
 						onRequest={onMotorRequest}
 					/>
-					
+
 					{machine.alerts?.map((alert) => {
 						const label = alert.replaceAll('_', ' ');
 						const levelLabel = label.trim().toLowerCase();

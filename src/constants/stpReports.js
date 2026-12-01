@@ -50,4 +50,3 @@ export const STP_REPORTS_API_DATA_KEY_CONFIG = {
 		],
 	},
 };
-

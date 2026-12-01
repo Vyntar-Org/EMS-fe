@@ -410,4 +410,3 @@ const STPReports = () => {
 };
 
 export default STPReports;
-

@@ -5,7 +5,6 @@ export async function getWaterMonitoringMachines({ signal } = {}) {
 		signal,
 	});
 
-
 	if (response?.success === false) {
 		throw new Error('Unable to load Water Monitoring machines.');
 	}
