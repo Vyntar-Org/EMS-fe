@@ -1,5 +1,11 @@
 import { LocationOn, Opacity, Recycling } from '@mui/icons-material';
-import { Box, Grid } from '@mui/material';
+import {
+	Box,
+	Grid,
+	ToggleButton,
+	ToggleButtonGroup,
+	Typography,
+} from '@mui/material';
 import { useEffect, useState } from 'react';
 
 import { api } from '../../helpers/api';
@@ -26,7 +32,102 @@ const QUALITY_ACCENT = PALETTE[6];
 
 const formatTimeCategory = (value) => {
 	const parsed = smartParseDate(value);
-	return parsed ? parsed.format('hh:mm:ss A') : String(value ?? '');
+	return parsed ? parsed.format('hh:mm A') : String(value ?? '');
+};
+
+const TREND_RANGE_LABELS = {
+	'1H': 'Last 1 hour',
+	'6H': 'Last 6 hours',
+	'24H': 'Last 24 hours',
+	'7D': 'Last 7 days',
+};
+
+const getTrendSeriesLabel = (name) => {
+	const normalized = String(name || '').toLowerCase();
+	if (normalized.includes('ph')) {
+		return 'pH';
+	}
+	if (normalized.includes('tds')) {
+		return 'TDS';
+	}
+	if (normalized.includes('cod')) {
+		return 'COD';
+	}
+	if (normalized.includes('bod')) {
+		return 'BOD';
+	}
+	return name;
+};
+
+const findTrendSeriesLabel = (series, keyword) => {
+	const name = series.find((item) =>
+		String(item?.name || '').toLowerCase().includes(keyword)
+	)?.name;
+	return name ? getTrendSeriesLabel(name) : undefined;
+};
+
+const getTrendAxisMax = (series, labels) => {
+	const values = series
+		.filter((item) => labels.includes(item.name))
+		.flatMap((item) => item.data || [])
+		.map((point) => Number(point && typeof point === 'object' ? point.y : point))
+		.filter(Number.isFinite);
+	const maximum = Math.max(0, ...values);
+	if (maximum === 0) {
+		return 1;
+	}
+	const step = 10 ** Math.floor(Math.log10(maximum));
+	return Math.ceil((maximum * 1.1) / step) * step;
+};
+
+const hasTrendData = (series, indices) =>
+	(series?.data || []).some((point, index) => {
+		if (!indices.includes(index)) {
+			return false;
+		}
+		const value = point && typeof point === 'object' ? point.y : point;
+		return (
+			value !== null &&
+			value !== undefined &&
+			value !== '' &&
+			Number.isFinite(Number(value))
+		);
+	});
+
+const getTrendRangeIndices = (categories, range) => {
+	const rangeHours = { '1H': 1, '6H': 6, '24H': 24, '7D': 168 }[range];
+	const timestamps = categories.map((category) => {
+		const parsed = smartParseDate(category);
+		return parsed?.valueOf() ?? null;
+	});
+
+	// Time-only categories need a day rollover when a trend crosses midnight.
+	const timeOnly = categories.every((category) =>
+		/^\d{1,2}:\d{2}(?::\d{2})?\s?(?:AM|PM)?$/i.test(String(category))
+	);
+	if (timeOnly) {
+		for (let index = 1; index < timestamps.length; index += 1) {
+			if (
+				timestamps[index] !== null &&
+				timestamps[index - 1] !== null &&
+				timestamps[index] < timestamps[index - 1] - 12 * 60 * 60 * 1000
+			) {
+				timestamps[index] += 24 * 60 * 60 * 1000;
+			}
+		}
+	}
+
+	const validTimestamps = timestamps.filter((value) => value !== null);
+	if (!validTimestamps.length) {
+		return categories.map((_, index) => index);
+	}
+	const latest = Math.max(...validTimestamps);
+	const earliest = latest - rangeHours * 60 * 60 * 1000;
+	return timestamps.flatMap((timestamp, index) =>
+		timestamp !== null && timestamp >= earliest && timestamp <= latest
+			? [index]
+			: []
+	);
 };
 
 const STPDashboard = () => {
@@ -34,6 +135,7 @@ const STPDashboard = () => {
 	const [isLoading, setIsLoading] = useState(true);
 	const [historyTrends, setHistoryTrends] = useState(null);
 	const [waterComparison, setWaterComparison] = useState(null);
+	const [trendRange, setTrendRange] = useState('24H');
 
 	const fetchDashboardOverviewData = async () => {
 		setIsLoading(true);
@@ -83,7 +185,78 @@ const STPDashboard = () => {
 		lat: overviewData?.locations[0]?.latitude || 0,
 		lon: overviewData?.locations[0]?.longitude || 0,
 	};
-
+	const trendSeries = historyTrends?.series || [];
+	const trendRangeIndices = getTrendRangeIndices(
+		historyTrends?.categories || [],
+		trendRange
+	);
+	const visibleTrendCategories = (historyTrends?.categories || []).filter(
+		(_, index) => trendRangeIndices.includes(index)
+	);
+	const latestTrendTime = smartParseDate(
+		visibleTrendCategories[visibleTrendCategories.length - 1]
+	);
+	const availableTrendSeries = trendSeries.filter((series) =>
+		hasTrendData(series, trendRangeIndices)
+	);
+	const availableTrendNames = availableTrendSeries.map((series) => series.name);
+	const displayedTrendSeries = availableTrendSeries;
+	const chartTrendSeries = displayedTrendSeries.map((series) => ({
+		...series,
+		data: (series.data || []).filter((_, index) =>
+			trendRangeIndices.includes(index)
+		),
+		name: getTrendSeriesLabel(series.name),
+	}));
+	const tdsTrendLabel = findTrendSeriesLabel(trendSeries, 'tds');
+	const phTrendLabel = findTrendSeriesLabel(trendSeries, 'ph');
+	const codBodTrendLabels = ['cod', 'bod']
+		.map((keyword) => findTrendSeriesLabel(trendSeries, keyword))
+		.filter(Boolean);
+	const trendYAxes = [
+		...(tdsTrendLabel
+			? [
+					{
+						seriesName: tdsTrendLabel,
+						show: true,
+						showAlways: true,
+						min: 0,
+						title: { text: 'TDS (ppm)' },
+					},
+				]
+			: []),
+		...(phTrendLabel
+			? [
+					{
+						seriesName: phTrendLabel,
+						show: true,
+						showAlways: true,
+						opposite: true,
+						title: { text: 'pH' },
+						axisBorder: { show: true },
+						axisTicks: { show: true },
+						labels: {
+							show: true,
+							formatter: (value) => formatChartValue(value),
+						},
+					},
+				]
+			: []),
+		...(codBodTrendLabels.length
+			? [
+					{
+						seriesName: codBodTrendLabels,
+						min: 0,
+						max: getTrendAxisMax(chartTrendSeries, codBodTrendLabels),
+						show: false,
+						labels: { show: false },
+						axisBorder: { show: false },
+						axisTicks: { show: false },
+					},
+				]
+			: []),
+	];
+	const trendColors = getCategoricalColors(trendSeries.length || 4);
 	return isLoading ? (
 		<STPDashboardSkeleton />
 	) : (
@@ -267,76 +440,187 @@ const STPDashboard = () => {
 			<Grid sx={{ mt: 0 }} container spacing={1.5} flex={1} minHeight={0}>
 				<Grid item xs={12} md={6} height={{ xs: 400, md: '100%' }}>
 					<CustomCard
-						title="Historical Trends"
+						title={
+							<Box
+								component="span"
+								sx={{
+									display: 'flex',
+									flexDirection: 'column',
+									alignItems: 'flex-start',
+									whiteSpace: 'normal',
+									lineHeight: 1.15,
+								}}
+							>
+								<Box component="span" sx={{ fontSize: '1rem', fontWeight: 700 }}>
+									Historical Trends
+								</Box>
+								<Typography
+									component="span"
+									variant="caption"
+									sx={{ color: 'text.secondary', mt: 0.25 }}
+								>
+									{TREND_RANGE_LABELS[trendRange]}
+									{latestTrendTime
+										? ` · updated ${latestTrendTime.format('h:mm A')}`
+										: ''}
+								</Typography>
+							</Box>
+						}
 						accentColor={getCategoricalColors(1)[0]}
+						headerAction={
+							<Box
+								id="stp-historical-trend-tools"
+								className="tools"
+								display="flex"
+								alignItems="center"
+								gap={0.5}
+								sx={{
+								'& .apexcharts-toolbar': {
+									position: 'relative !important',
+									top: 'auto !important',
+									right: 'auto !important',
+									left: 'auto !important',
+									margin: '0 0 0 2px',
+									padding: 0,
+									zIndex: 1,
+								},
+							}}
+							>
+								<ToggleButtonGroup
+									value={trendRange}
+									exclusive
+									onChange={(_, selected) => {
+										if (selected) {
+											setTrendRange(selected);
+										}
+									}}
+									aria-label="Historical trend time range"
+									sx={{
+										p: 0.25,
+										border: 0,
+										borderRadius: 2,
+										bgcolor: '#F1F4F3',
+										'& .MuiToggleButtonGroup-grouped': {
+											border: 0,
+											borderRadius: '6px !important',
+											mx: 0.2,
+										},
+									}}
+								>
+									{['1H', '6H', '24H'].map((range) => (
+										<ToggleButton
+											key={range}
+											value={range}
+											sx={{
+												px: 0.8,
+												py: 0.35,
+												textTransform: 'none',
+												fontSize: '0.65rem',
+												fontWeight: 700,
+												color: '#66736D',
+												'&.Mui-selected': {
+													color: '#176B4D',
+													bgcolor: '#DDEFE5',
+													'&:hover': { bgcolor: '#D3E9DC' },
+												},
+											}}
+										>
+											{range}
+										</ToggleButton>
+									))}
+								</ToggleButtonGroup>
+							</Box>
+						}
 					>
 						{historyTrends?.series?.length ? (
-							<Box height="100%" width="100%" overflow="hidden">
-								<CustomApexChart
-									series={historyTrends.series}
-									type="line"
-									colors={getCategoricalColors(
-										(historyTrends?.series || []).length || 4
-									)}
-									xAxesType="category"
-									categories={(historyTrends.categories || []).map(
-										formatTimeCategory
-									)}
-									height="100%"
-									meta={historyTrends?.meta}
-									tickAmount={6}
-									tooltipPointerGap={64}
-									customOptions={{
-										chart: { parentHeightOffset: 0 },
-										grid: {
-											padding: { top: 2, right: 20, bottom: 0, left: 14 },
-										},
-										xaxis: { title: { text: 'Time' } },
-										yaxis: [
-											{
-												seriesName: historyTrends.series
-													.filter(
-														(item) =>
-															!String(item?.name || '')
-																.toLowerCase()
-																.includes('ph')
-													)
-													.map((item) => item.name),
-											},
-											{
-												seriesName: historyTrends.series.find((item) =>
-													String(item?.name || '')
-														.toLowerCase()
-														.includes('ph')
-												)?.name,
-												opposite: true,
-												show: false,
-												title: { text: '' },
-												axisBorder: { show: false },
-												axisTicks: { show: false },
-												labels: {
-													show: false,
-													formatter: (value) => formatChartValue(value),
-												},
-											},
-										],
-										responsive: [
-											{
-												breakpoint: 900,
-												options: { xaxis: { tickAmount: 4 } },
-											},
-											{
-												breakpoint: 600,
-												options: {
-													xaxis: {
-														tickAmount: 2,
-														labels: { rotate: -45, trim: false },
+							<Box
+								height="100%"
+								width="100%"
+								display="flex"
+								flexDirection="column"
+								overflow="hidden"
+							>
+								<Box flex={1} minHeight={0}>
+									{displayedTrendSeries.length ? (
+										<Box height="100%" position="relative">
+											<CustomApexChart
+												series={chartTrendSeries}
+												type="line"
+												colors={displayedTrendSeries.map((series) =>
+													trendColors[trendSeries.indexOf(series)]
+												)}
+												xAxesType="category"
+												categories={visibleTrendCategories.map(
+													formatTimeCategory
+												)}
+												height="100%"
+												meta={historyTrends?.meta}
+												tickAmount={6}
+												tooltipPointerGap={64}
+											toolbarTargetId="stp-historical-trend-tools"
+												customOptions={{
+											chart: {
+												parentHeightOffset: 0,
+												toolbar: {
+													show: true,
+													tools: {
+														download: true,
+														selection: false,
+														zoom: false,
+														zoomin: false,
+														zoomout: false,
+														pan: false,
+														reset: false,
 													},
 												},
 											},
-										],
-									}}
-								/>
+											legend: {
+												show: true,
+												position: 'bottom',
+												horizontalAlign: 'left',
+											offsetY: -4,
+											},
+											grid: {
+													strokeDashArray: 4,
+											padding: { top: -8, right: 16, bottom: -8, left: 16 },
+											},
+												xaxis: {
+											title: { text: 'Time', offsetY: -16 },
+													labels: {
+														trim: false,
+														hideOverlappingLabels: false,
+														formatter: (value) => String(value ?? ''),
+													},
+												},
+												yaxis: trendYAxes,
+											responsive: [
+												{
+													breakpoint: 900,
+													options: { xaxis: { tickAmount: 4 } },
+												},
+												{
+													breakpoint: 600,
+													options: {
+														xaxis: {
+															tickAmount: 2,
+															labels: { rotate: -45, trim: false },
+														},
+													},
+												},
+											],
+											}}
+											/>
+										</Box>
+									) : (
+										<NoDataFound
+											message={
+												availableTrendNames.length
+													? 'Select a parameter to display its trend'
+													: 'No data'
+											}
+										/>
+									)}
+								</Box>
 							</Box>
 						) : (
 							<NoDataFound message="Waiting for live device data — readings appear automatically" />
