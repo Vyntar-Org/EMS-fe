@@ -1,16 +1,10 @@
 import {
 	TouchAppRounded,
-	ArrowDownwardRounded,
-	ArrowUpwardRounded,
 	InfoOutlined,
-	MemoryRounded,
 	WarningRounded,
-	WaterDropRounded,
-	WifiOffRounded,
 	EngineeringRounded,
 	SettingsRounded,
 	SpeedRounded,
-	WavesRounded,
 } from '@mui/icons-material';
 import { Box, ButtonBase, Tooltip, Typography } from '@mui/material';
 import { useTheme } from '@mui/material/styles';
@@ -29,6 +23,7 @@ import OHTMachineSummary from './OHTMachineSummary';
 import OHTMetric from './OHTMetric';
 import OHTMotorControl from './OHTMotorControl';
 import OHTTankGraphic from './OHTTankGraphic';
+import { tankLevelAlert } from './tankLevelAlert';
 import { LevelControlIcon, TotalizerIcon } from './WaterControlIcons';
 
 const OHTMachineCard = memo(function OHTMachineCard({
@@ -136,6 +131,7 @@ const OHTMachineCard = memo(function OHTMachineCard({
 					<Box data-water-ui="instruments">
 						<Box data-water-ui="tank-panel">
 							<OHTTankGraphic
+								levelAlert={tankLevelAlert(machine.alerts)}
 								percentage={tank.percentage}
 								rawValue={tank.value}
 								unavailable={tank.number === null}
@@ -279,64 +275,18 @@ const OHTMachineCard = memo(function OHTMachineCard({
 						onRequest={onMotorRequest}
 					/>
 
-					{machine.alerts?.map((alert) => {
-						const label = alert.replaceAll('_', ' ');
-						const levelLabel = label.trim().toLowerCase();
-						const lowLevel = ['low level', 'low water level'].includes(
-							levelLabel
-						);
-						const highLevel = ['high level', 'high water level'].includes(
-							levelLabel
-						);
-						if (status === 'Offline' && lowLevel) {
-							return null;
-						}
-						return (
-							<Box
-								key={alert}
-								data-water-ui={
-									highLevel ? 'tank-alert high-level-alert' : 'tank-alert'
-								}
-							>
-								{highLevel ? (
-									<Box data-water-ui="high-level-icon" aria-hidden="true">
-										<WaterDropRounded />
-									</Box>
-								) : (
-									<WarningRounded data-water-ui="alert-icon" />
-								)}
+					{machine.alerts
+						?.filter((alert) => !tankLevelAlert([alert]))
+						.map((alert) => (
+							<Box key={alert} data-water-ui="tank-alert">
+								<WarningRounded data-water-ui="alert-icon" />
 								<Box data-water-ui="notice-copy">
 									<Typography data-water-ui="notice-title">
-										{highLevel
-											? 'High Water Level'
-											: lowLevel
-											  ? 'Low Water Level'
-											  : label}
+										{alert.replaceAll('_', ' ')}
 									</Typography>
-									{lowLevel && (
-										<Typography data-water-ui="notice-detail">
-											Tank level is critically low
-										</Typography>
-									)}
-									{highLevel && (
-										<Typography data-water-ui="notice-detail">
-											Tank level is above the high-level threshold
-										</Typography>
-									)}
 								</Box>
-								{(lowLevel || highLevel) && (
-									<Box data-water-ui="level-symbol" aria-hidden="true">
-										{highLevel ? (
-											<ArrowUpwardRounded />
-										) : (
-											<ArrowDownwardRounded />
-										)}
-										<WavesRounded />
-									</Box>
-								)}
 							</Box>
-						);
-					})}
+						))}
 				</Box>
 			</PremiumMachineCard>
 		</Box>
