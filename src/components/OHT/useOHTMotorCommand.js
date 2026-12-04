@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { api } from '../../helpers/api';
 import { API_URLS } from '../../helpers/apiUrls';
 import {
-	getWaterMonitoringMachines,
+	getLiveWaterMonitoringMachines,
 	waterMachineState,
 } from '../../helpers/oht';
 
@@ -483,7 +483,7 @@ export async function observeWaterCommand({
 	}
 	const { machines } = await client.fetchQuery({
 		queryKey: listKey,
-		queryFn: ({ signal }) => getWaterMonitoringMachines({ signal, live: true }),
+		queryFn: getLiveWaterMonitoringMachines,
 		staleTime: 0,
 		retry: false,
 	});

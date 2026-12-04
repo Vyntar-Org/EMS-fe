@@ -44,6 +44,33 @@ export async function getWaterMonitoringMachines({ signal } = {}) {
 	return { machines, summary: payload.summary };
 }
 
+export async function getLiveWaterMonitoringMachines({
+	client,
+	queryKey,
+	signal,
+}) {
+	const result = await getWaterMonitoringMachines({ signal });
+	const previous = client.getQueryData(queryKey);
+	if (!previous) {
+		return result;
+	}
+
+	// Motor commands refresh this query. Keep existing cards in place and
+	// append newly discovered machines in the order returned by the API.
+	const remaining = new Map(
+		result.machines.map((machine) => [machine.slave_id, machine])
+	);
+	const machines = [];
+	for (const { slave_id: id } of previous.machines) {
+		if (remaining.has(id)) {
+			machines.push(remaining.get(id));
+			remaining.delete(id);
+		}
+	}
+	machines.push(...remaining.values());
+	return { ...result, machines };
+}
+
 function normalizeMotorFeedback(value) {
 	if (value === true || value === '1' || value === 1) {
 		return true;
@@ -75,9 +102,7 @@ function normalizeMachines(payload) {
 			machines.set(key, { ...machine, slave_id: key });
 		}
 	}
-	return [...machines.values()].sort((a, b) =>
-		a.slave_id.localeCompare(b.slave_id)
-	);
+	return [...machines.values()];
 }
 
 export function numericReading(value) {

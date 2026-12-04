@@ -127,7 +127,7 @@ const OHTMachineCard = memo(function OHTMachineCard({
 				onOpenTrend={onTrend}
 				footer={canViewTrend ? undefined : null}
 			>
-				<Box data-water-ui="card-body">
+				<Box data-water-ui="card-body" sx={{ mb: canViewTrend ? 1 : 0 }}>
 					{!preview && failed && (
 						<Typography data-water-ui="data-warning" role="status">
 							Refresh failed. Readings unavailable.

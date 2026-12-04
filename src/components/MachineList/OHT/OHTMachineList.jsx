@@ -23,7 +23,7 @@ import { useAuth } from '../../../contexts/AuthContext';
 import { formatTimestamp } from '../../../helpers/common';
 import { exportToCSV } from '../../../helpers/exports';
 import {
-	getWaterMonitoringMachines,
+	getLiveWaterMonitoringMachines,
 	matchesWaterMachine,
 	numericReading,
 	waterMachineState,
@@ -118,7 +118,7 @@ export default function OHTMachineList() {
 	const expiredControlTypeDeadline = useRef(null);
 	const dashboard = useQuery({
 		queryKey: listKey,
-		queryFn: ({ signal }) => getWaterMonitoringMachines({ signal, live: true }),
+		queryFn: getLiveWaterMonitoringMachines,
 		retry: false,
 		refetchOnWindowFocus: true,
 		refetchInterval: 60_000,
