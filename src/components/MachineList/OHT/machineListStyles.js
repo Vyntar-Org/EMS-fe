@@ -5,6 +5,8 @@ import { MACHINE_CARD_DESIGN } from '../../common/machineCardDesign';
 
 export const WaterMonitoringMachineGrid = styled(Box)(({ theme }) => ({
 	display: 'grid',
+	gridAutoRows: '1fr',
+	alignItems: 'stretch',
 	gridTemplateColumns: 'minmax(0, 1fr)',
 	gap: theme.spacing(MACHINE_CARD_DESIGN.gridGap),
 	[theme.breakpoints.up('sm')]: {
@@ -1168,7 +1170,7 @@ ${theme.breakpoints.up('sm')} {
 }
 & [data-water-ui~="tank-visual"] [data-water-ui~="tank-scale-text"] {
 	fill: ${theme.palette.text.primary};
-	font-size: ${theme.typography.pxToRem(9)};
+	font-size: ${theme.typography.pxToRem(12)};
 	font-weight: 800;
 	font-variant-numeric: tabular-nums;
 }
@@ -1702,6 +1704,89 @@ ${
 	& [data-water-ui~="reference-card"] [data-water-ui~="card-body"] [data-water-ui~="metric-inline"] :is([data-water-ui~="metric-value"], [data-water-ui~="metric-unit"]) {
 		font-size: 1.05rem;
 	}
+}
+
+/* Keep matching OHT sections aligned regardless of comparison availability. */
+& [data-water-ui~="reference-card"] { width: 100%; height: 100%; }
+& [data-water-ui~="reference-card"] > .MuiBox-root { height: 100%; }
+& [data-water-ui~="reference-card"] > .MuiBox-root > .MuiBox-root:first-child { min-height: 72px; }
+& [data-water-ui~="reference-card"] [data-water-ui~="instruments"] {
+ align-items: stretch;
+ grid-template-columns: minmax(0, .95fr) minmax(0, 1.05fr);
+}
+& [data-water-ui~="reference-card"] [data-water-ui~="instruments"] [data-water-ui~="measurements"] {
+ grid-template-rows: repeat(2, minmax(96px, 1fr));
+}
+& [data-water-ui~="reference-card"] [data-water-ui~="instruments"] [data-water-ui~="measurements"] [data-water-ui~="metric-inline"] {
+ display: grid;
+ grid-template-columns: minmax(0, 1fr);
+ grid-template-rows: auto auto;
+ align-content: space-between;
+ align-items: start;
+ gap: 4px;
+}
+& [data-water-ui~="reference-card"] [data-water-ui~="instruments"] [data-water-ui~="measurements"] [data-water-ui~="metric-copy"] {
+ width: 100%; min-width: 0;
+}
+& [data-water-ui~="reference-card"] [data-water-ui~="instruments"] [data-water-ui~="measurements"] [data-water-ui~="metric-comparison"] {
+ width: 100%; min-width: 0; margin: 0; align-items: flex-end;
+}
+& [data-water-ui~="reference-card"] [data-water-ui~="instruments"] [data-water-ui~="measurements"] [data-water-ui~="comparison-range"] {
+ min-height: 1.3em; line-height: 1.3;
+}
+& [data-water-ui~="reference-card"] [data-water-ui~="tank-panel"] {
+ display: grid; place-items: center;
+}
+& [data-water-ui~="reference-card"] [data-water-ui~="period-panel"] { min-height: 58px; }
+& [data-water-ui~="reference-card"] [data-water-ui~="status-panel"] { min-height: 80px; }
+& [data-water-ui~="reference-card"] [data-water-ui~="motor-control"] { min-height: 64px; }
+
+/* Tank-integrated alert signal replaces the separate level banners. */
+& [data-water-ui~="tank-visual"][data-tank-signal] {
+ --wm-level-color: var(--wm-signal);
+ --wm-level-bg: var(--wm-signal);
+}
+& [data-water-ui~="tank-visual"][data-tank-signal="low"] {
+ --wm-level-bg: #ed1726;
+}
+& [data-water-ui~="tank-visual"][data-tank-signal] [data-tank-active-marker] [data-water-ui~="tank-scale-text"] {
+ fill: #fff;
+}
+& [data-water-ui~="beacon-light"] { animation: wm-beacon-pulse 2.4s ease-in-out infinite; }
+@keyframes wm-beacon-pulse { 0%, 100% { opacity: .55; } 50% { opacity: 1; } }
+
+& [data-water-ui~="tank-beacon"] { --wm-beacon-speed: 2.8s; }
+& [data-tank-signal="high"] [data-water-ui~="tank-beacon"] { --wm-beacon-speed: 3.4s; }
+& [data-water-ui~="beacon-sweep"] {
+ animation: wm-beacon-sweep var(--wm-beacon-speed) linear infinite;
+}
+& [data-water-ui~="beacon-rays"] {
+ transform-origin: 59px -2px;
+ animation: wm-beacon-rays var(--wm-beacon-speed) ease-in-out infinite;
+}
+& [data-water-ui~="beacon-core"] {
+ transform-box: fill-box;
+ transform-origin: center;
+ animation: wm-beacon-core var(--wm-beacon-speed) ease-in-out infinite;
+}
+@keyframes wm-beacon-sweep {
+ 0% { transform: translateX(-10px); opacity: 0; }
+ 20%, 65% { opacity: .85; }
+ 85%, 100% { transform: translateX(22px); opacity: 0; }
+}
+@keyframes wm-beacon-rays {
+ 0%, 100% { opacity: .4; transform: scale(.92); }
+ 50% { opacity: 1; transform: scale(1.06); }
+}
+@keyframes wm-beacon-core {
+ 0%, 100% { opacity: .65; transform: scale(.85); }
+ 50% { opacity: 1; transform: scale(1.12); }
+}
+
+& [data-water-ui~="tank-visual"]:focus-visible {
+ outline: 2px solid var(--wm-signal);
+ outline-offset: 4px;
+ border-radius: 12px;
 }
 @media (prefers-reduced-motion: reduce) {
 	& [data-water-ui~="tank-visual"] *,
