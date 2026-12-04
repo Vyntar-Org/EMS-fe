@@ -338,6 +338,7 @@ const CustomApexChart = ({
 	meta = null, // optional API meta envelope: { unit, title }
 	tickAmount = 6,
 	showToolbar = true,
+	toolbarTargetId = null,
 	minimal = false, // strips background grid + intermediate ticks down to baseline X/Y axes with only start/end labels
 	tooltipPointerGap = HOVER_PANEL_POINTER_GAP,
 	preservePoints = false,
@@ -550,6 +551,41 @@ const CustomApexChart = ({
 			window.visualViewport?.removeEventListener('scroll', handleBoundsChange);
 		};
 	}, [tooltipPointerGap]);
+
+	useEffect(() => {
+		if (!toolbarTargetId || typeof document === 'undefined') {
+			return undefined;
+		}
+
+		const container = chartContainerRef.current;
+		const target = document.getElementById(toolbarTargetId);
+		if (!container || !target) {
+			return undefined;
+		}
+
+		const moveToolbar = () => {
+			const toolbar = container.querySelector('.apexcharts-toolbar');
+			if (!toolbar) {
+				return;
+			}
+			const previousToolbar = target.querySelector('.apexcharts-toolbar');
+			if (previousToolbar && previousToolbar !== toolbar) {
+				previousToolbar.remove();
+			}
+			if (!target.contains(toolbar)) {
+				target.appendChild(toolbar);
+			}
+		};
+
+		const observer = new MutationObserver(moveToolbar);
+		observer.observe(container, { childList: true, subtree: true });
+		moveToolbar();
+
+		return () => {
+			observer.disconnect();
+			target.querySelector('.apexcharts-toolbar')?.remove();
+		};
+	}, [toolbarTargetId]);
 
 	const formatValue = useCallback(
 		(val) => {
