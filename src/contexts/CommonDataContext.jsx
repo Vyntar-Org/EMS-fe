@@ -1,6 +1,7 @@
 /* eslint-disable react-refresh/only-export-components */
 import { useQuery } from '@tanstack/react-query';
 import { createContext, useContext, useMemo } from 'react';
+import { matchPath, useLocation } from 'react-router-dom';
 
 import { PARAMETER_OPTIONS } from '../constants/parameterOptions';
 import { TEMPERATURE_PARAMETER_OPTIONS } from '../constants/temperatureLogs';
@@ -101,6 +102,7 @@ const fetchParameters = async (appName) => {
 export const CommonDataContextProvider = ({ children }) => {
 	const { user } = useAuth();
 	const { applications, selectedApp } = useApplications();
+	const { pathname } = useLocation();
 	const appName = getApplicationApiName(selectedApp);
 	const isWeather = selectedApp === 'WEATHER';
 	const usesSharedCommonData =
@@ -109,7 +111,12 @@ export const CommonDataContextProvider = ({ children }) => {
 			?.uses_shared_common_data !== false;
 	const hasDynamicParameters = selectedApp === 'TEMPERATURE';
 	const commonQueryEnabled = Boolean(
-		user && selectedApp && appName && usesSharedCommonData
+		user &&
+			selectedApp &&
+			appName &&
+			usesSharedCommonData &&
+			!matchPath('/dashboard2', pathname) &&
+			!matchPath('/energy/dashboard2', pathname)
 	);
 
 	const slavesQuery = useQuery({
