@@ -4,7 +4,7 @@ import { Navigate, Outlet } from 'react-router-dom';
 
 import { useApplications } from '../contexts/ApplicationContext';
 import { useAuth } from '../contexts/AuthContext';
-import { getPagePath, pageComponentMap } from '../helpers/pageMapping.jsx';
+import { getApplicationLandingPath } from '../helpers/subApps.jsx';
 
 // Day window: 06:00–17:59 shows the light background, otherwise the dark one
 const isDayTime = () => {
@@ -20,12 +20,10 @@ export const PublicLayout = () => {
 
 	const activeAppCode = selectedApp || applications?.[0]?.code;
 	const currentApp = applications.find((app) => app.code === activeAppCode);
-	const defaultPage = currentApp?.pages?.find(
-		(pageCode) => pageComponentMap[pageCode]
-	);
-	const defaultPath = defaultPage
-		? getPagePath(defaultPage, activeAppCode)
-		: '/login';
+	// Never '/login' for a logged-in user: this layout renders /login, so that
+	// redirect looped. Parents without own pages (HVAC) land on a sub-app.
+	const defaultPath =
+		getApplicationLandingPath(currentApp, user?.landing) || '/unauthorized';
 
 	if (user && !appLoading) {
 		return <Navigate to={defaultPath} replace />;

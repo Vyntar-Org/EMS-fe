@@ -4,8 +4,12 @@ import { Routes, Route, Navigate, useParams } from 'react-router-dom';
 
 import { useApplications } from '../contexts/ApplicationContext';
 import { useAuth } from '../contexts/AuthContext';
-import { pageComponentMap, getPagePath } from '../helpers/pageMapping.jsx';
-import { getSubApp, getSubAppPageComponent } from '../helpers/subApps.jsx';
+import { pageComponentMap } from '../helpers/pageMapping.jsx';
+import {
+	getApplicationLandingPath,
+	getSubApp,
+	getSubAppPageComponent,
+} from '../helpers/subApps.jsx';
 import { PrivateLayout } from '../layouts/PrivateLayout';
 import { PublicLayout } from '../layouts/PublicLayout';
 import Unauthorized from '../pages/Unauthorized.jsx';
@@ -104,20 +108,18 @@ export const AppRoutes = () => {
 		[]
 	);
 
-	// Get default page path for current app using only valid routes
+	// Default path for the current app. Parents without pages of their own
+	// (e.g. HVAC) land on a sub-app. A logged-in user with nothing renderable
+	// goes to /unauthorized — sending them to /login bounced straight back
+	// here and looped.
 	const getDefaultPagePath = useMemo(() => {
 		const activeAppCode = selectedApp || applications?.[0]?.code || null;
 		const currentApp = applications.find((a) => a.code === activeAppCode);
-		if (currentApp && currentApp.pages && currentApp.pages.length > 0) {
-			const validPage = currentApp.pages.find(
-				(pageCode) => pageComponentMap[pageCode]
-			);
-			if (validPage) {
-				return getPagePath(validPage, activeAppCode);
-			}
-		}
-		return '/login';
-	}, [applications, selectedApp]);
+		return (
+			getApplicationLandingPath(currentApp, user?.landing) ||
+			(user ? '/unauthorized' : '/login')
+		);
+	}, [applications, selectedApp, user]);
 
 	const fallbackPath = user ? getDefaultPagePath : '/login';
 

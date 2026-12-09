@@ -103,10 +103,16 @@ export const CommonDataContextProvider = ({ children }) => {
 	const { applications, selectedApp } = useApplications();
 	const appName = getApplicationApiName(selectedApp);
 	const isWeather = selectedApp === 'WEATHER';
+	const currentApplication = applications.find(
+		(application) => application.code === selectedApp
+	);
 	const usesSharedCommonData =
-		isWeather ||
-		applications.find((application) => application.code === selectedApp)
-			?.uses_shared_common_data !== false;
+		isWeather || currentApplication?.uses_shared_common_data !== false;
+	// A parent with sub-apps (e.g. HVAC → AHU) has no slaves of its own: each
+	// sub-app screen loads its own slave list when it is opened.
+	const hasSubApplications =
+		Array.isArray(currentApplication?.sub_applications) &&
+		currentApplication.sub_applications.length > 0;
 	const hasDynamicParameters = selectedApp === 'TEMPERATURE';
 	const commonQueryEnabled = Boolean(
 		user && selectedApp && appName && usesSharedCommonData
@@ -118,7 +124,7 @@ export const CommonDataContextProvider = ({ children }) => {
 		// navigation/remount. Do not couple this GET to React Query's observer
 		// signal, otherwise route transitions can cancel a valid in-flight request.
 		queryFn: () => fetchSlaves(appName, isWeather),
-		enabled: commonQueryEnabled,
+		enabled: commonQueryEnabled && !hasSubApplications,
 		staleTime: 5 * 60 * 1000,
 	});
 

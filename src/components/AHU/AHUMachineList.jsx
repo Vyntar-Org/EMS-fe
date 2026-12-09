@@ -7,12 +7,14 @@ import {
 	DeviceThermostatRounded,
 	DownloadForOfflineRounded,
 	InfoOutlined,
+	OpenInFullRounded,
 	PowerSettingsNewRounded,
 	SettingsRounded,
 	TrendingUpRounded,
 	TuneRounded,
 } from '@mui/icons-material';
 import {
+	Alert,
 	Box,
 	Button,
 	Chip,
@@ -24,14 +26,24 @@ import {
 } from '@mui/material';
 import { alpha } from '@mui/material/styles';
 import Papa from 'papaparse';
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
-import { useCommonData } from '../../contexts/CommonDataContext';
+import { getAhuErrorMessage } from '../../constants/ahuLogs';
+import {
+	AHU_DIAGRAM_STATES,
+	AHU_MACHINE_LIST_POLL_MS,
+	AHU_MODE_LABELS,
+	AHU_VFD_LABELS,
+	formatAhuTimestamp,
+	getAhuDiagramState,
+	getAhuStatusMeta,
+	getAhuTemperatureZone,
+} from '../../helpers/ahu';
 import { api } from '../../helpers/api';
 import { API_URLS } from '../../helpers/apiUrls';
 import { getChartSeries } from '../../helpers/chartConfig';
-import { formatTimestamp } from '../../helpers/common';
 import { formatNumber } from '../../helpers/formatters';
+import { useAhuSlaves } from '../../hooks/useAhuSlaves';
 import CustomApexChart from '../common/CustomApexChart';
 import { CustomAutocomplete } from '../common/CustomAutocomplete';
 import NoDataFound from '../common/errors/NoDataFound';
@@ -39,12 +51,23 @@ import { Loading } from '../common/Loading';
 import { MACHINE_CARD_DESIGN } from '../common/machineCardDesign';
 import PremiumModal from '../common/PremiumModal';
 
-const AHU_IMAGE = '/assets/ahu/ahu-unit.png';
-const getMachineId = (machine) => machine?.slave_id ?? machine?.id;
+import AHUControlPanel from './AHUControlPanel';
+
+const getMachineId = (machine) => machine?.id ?? machine?.slave_id;
+const TREND_PARAMETER = 'sensor_temperature';
+const TREND_HOURS = 24;
+const SPARKLINE_MAX_POINTS = 96;
+const isMissing = (value) => value === null || value === undefined;
 
 const AHUMetric = ({ icon, label, value, color, change }) => {
-	const numericChange = Number(change) || 0;
-	const changeColor = numericChange < 0 ? '#EF1745' : '#16A34A';
+	// null = no reading ~1h back (or the prior value was 0): show no delta.
+	const hasChange = !isMissing(change) && Number.isFinite(Number(change));
+	const numericChange = hasChange ? Number(change) : 0;
+	const changeColor = !hasChange
+		? '#64748B'
+		: numericChange < 0
+		  ? '#EF1745'
+		  : '#16A34A';
 	return (
 		<Box
 			sx={{
@@ -113,13 +136,15 @@ const AHUMetric = ({ icon, label, value, color, change }) => {
 						bgcolor: alpha(changeColor, 0.09),
 					}}
 				>
-					<TrendingUpRounded
-						sx={{
-							color: changeColor,
-							fontSize: 13,
-							transform: numericChange < 0 ? 'rotate(180deg)' : 'none',
-						}}
-					/>
+					{hasChange && (
+						<TrendingUpRounded
+							sx={{
+								color: changeColor,
+								fontSize: 13,
+								transform: numericChange < 0 ? 'rotate(180deg)' : 'none',
+							}}
+						/>
+					)}
 					<Typography
 						sx={{
 							color: changeColor,
@@ -127,8 +152,13 @@ const AHUMetric = ({ icon, label, value, color, change }) => {
 							fontWeight: 800,
 						}}
 					>
-						{Number(change) >= 0 ? '+' : ''}
-						{formatNumber(change, 1, { fallback: '0.0' })}%
+						{hasChange
+							? `${numericChange >= 0 ? '+' : ''}${formatNumber(
+									numericChange,
+									1,
+									{ fallback: '0.0' }
+							  )}%`
+							: '—'}
 					</Typography>
 					<Typography
 						sx={{
@@ -144,25 +174,23 @@ const AHUMetric = ({ icon, label, value, color, change }) => {
 	);
 };
 
-const AHUTemperatureRange = ({ machine, value }) => {
-	const minimum = Number(
-		machine?.minimum_temperature ?? machine?.min_temperature ?? 20
+// Not computed by the backend: derived from sensor vs setpoint, using the
+// same ±3 °C edge as the backend's HIGH_TEMP status (see helpers/ahu.js).
+const AHUTemperatureRange = ({ machine }) => {
+	const { zone, percent, min, max } = getAhuTemperatureZone(
+		machine?.sensor_temperature,
+		machine?.set_temperature
 	);
-	const maximum = Number(
-		machine?.maximum_temperature ?? machine?.max_temperature ?? 30
-	);
-	const numericValue = Number(value);
-	const percent = Number.isFinite(numericValue)
-		? Math.max(
-				0,
-				Math.min(
-					100,
-					((numericValue - minimum) / (maximum - minimum || 1)) * 100
-				)
-		  )
-		: 0;
-	const zone =
-		percent < 35 ? 'COOL ZONE' : percent > 70 ? 'WARM ZONE' : 'OPTIMAL';
+	const zoneLabel = zone
+		? zone === 'OPTIMAL'
+			? 'OPTIMAL'
+			: `${zone} ZONE`
+		: 'NO DATA';
+	const zoneColor = !zone
+		? 'default'
+		: zone === 'OPTIMAL'
+		  ? 'success'
+		  : 'warning';
 
 	return (
 		<Box
@@ -192,15 +220,20 @@ const AHUTemperatureRange = ({ machine, value }) => {
 								color: 'text.secondary',
 							}}
 						>
-							Current RA temperature relative to desired operating range
+							{zone
+								? `RA temperature vs setpoint (${formatNumber(
+										min,
+										0
+								  )}–${formatNumber(max, 0)} °C)`
+								: 'Needs both an RA reading and a setpoint'}
 						</Typography>
 					</Box>
 				</Stack>
 				<Stack direction="row" alignItems="center" spacing={0.5}>
 					<Chip
-						label={zone}
+						label={zoneLabel}
 						size="small"
-						color={zone === 'OPTIMAL' ? 'success' : 'warning'}
+						color={zoneColor}
 						sx={{
 							height: 22,
 							fontSize: MACHINE_CARD_DESIGN.statusSize,
@@ -220,8 +253,9 @@ const AHUTemperatureRange = ({ machine, value }) => {
 						'linear-gradient(90deg,#1976ed,#00b85d 30%,#ffd323 55%,#ff7b00 76%,#e71832)',
 					'&::after': {
 						content: '""',
+						display: percent === null ? 'none' : 'block',
 						position: 'absolute',
-						left: `${percent}%`,
+						left: `${percent ?? 0}%`,
 						top: '50%',
 						width: 18,
 						height: 18,
@@ -269,34 +303,64 @@ const AHUTemperatureRange = ({ machine, value }) => {
 	);
 };
 
-const AHUInlineTrend = ({ machine, currentValue }) => {
-	const [points, setPoints] = useState([]);
+// Evenly thins a long series for the small card sparkline (the full series
+// is in the expanded trend modal).
+const thinPoints = (points, maxPoints) => {
+	if (points.length <= maxPoints) {
+		return points;
+	}
+	const step = (points.length - 1) / (maxPoints - 1);
+	return Array.from(
+		{ length: maxPoints },
+		(_, index) => points[Math.round(index * step)]
+	);
+};
 
+const AHUInlineTrend = ({ machineId, currentValue, onExpand }) => {
+	const [trend, setTrend] = useState([]);
+
+	// Keyed on the id, not the machine object: the list re-polls every 30s
+	// and must not refetch every card's 24h trend each time.
 	useEffect(() => {
+		if (isMissing(machineId)) {
+			return undefined;
+		}
 		let active = true;
 		api
 			.get(
-				API_URLS.AHU_MACHINE_LIST_TREND(
-					getMachineId(machine),
-					'inlet_temperature',
-					24
-				)
+				API_URLS.AHU_MACHINE_LIST_TREND(machineId, TREND_PARAMETER, TREND_HOURS)
 			)
 			.then((response) => {
 				if (!active) {
 					return;
 				}
-				const values = (response?.data?.data || [])
-					.map((point) => Number(point?.value))
-					.filter(Number.isFinite)
-					.slice(-24);
-				setPoints(values);
+				// Points sit at `data.data`; nulls are already filtered server-side.
+				const rows = (response?.data?.data || []).filter((point) =>
+					Number.isFinite(Number(point?.value))
+				);
+				setTrend(thinPoints(rows, SPARKLINE_MAX_POINTS));
 			})
-			.catch(() => active && setPoints([]));
+			.catch(() => active && setTrend([]));
 		return () => {
 			active = false;
 		};
-	}, [machine]);
+	}, [machineId]);
+
+	const points = useMemo(
+		() => trend.map((point) => Number(point.value)),
+		[trend]
+	);
+	const xLabels = useMemo(() => {
+		if (trend.length < 2) {
+			return [];
+		}
+		return [0, 1 / 3, 2 / 3, 1].map((fraction) =>
+			formatAhuTimestamp(
+				trend[Math.round(fraction * (trend.length - 1))]?.timestamp,
+				'hh:mm a'
+			).toLowerCase()
+		);
+	}, [trend]);
 
 	const min = points.length ? Math.min(...points) : 0;
 	const max = points.length ? Math.max(...points) : 1;
@@ -308,6 +372,9 @@ const AHUInlineTrend = ({ machine, currentValue }) => {
 		})
 		.join(' ');
 	const areaPoints = points.length > 1 ? `0,60 ${polyline} 300,60` : '';
+	const yLabels = points.length
+		? [max, (max + min) / 2, min].map((value) => formatNumber(value, 1))
+		: [];
 
 	return (
 		<Box
@@ -333,6 +400,16 @@ const AHUInlineTrend = ({ machine, currentValue }) => {
 						(Last 24 Hours)
 					</Typography>
 				</Stack>
+				<Tooltip title="Expand trend">
+					<IconButton
+						size="small"
+						onClick={onExpand}
+						sx={{ ml: 'auto', p: 0.25 }}
+						aria-label="Expand RA temperature trend"
+					>
+						<OpenInFullRounded sx={{ fontSize: 15 }} />
+					</IconButton>
+				</Tooltip>
 			</Stack>
 			<Box
 				sx={{
@@ -344,12 +421,12 @@ const AHUInlineTrend = ({ machine, currentValue }) => {
 				}}
 			>
 				<Box
-					sx={{ display: 'grid', gridTemplateColumns: '22px 1fr', minWidth: 0 }}
+					sx={{ display: 'grid', gridTemplateColumns: '26px 1fr', minWidth: 0 }}
 				>
 					<Stack justifyContent="space-between" sx={{ height: 62, py: 0.25 }}>
-						{[32, 26, 14].map((label) => (
+						{yLabels.map((label, index) => (
 							<Typography
-								key={label}
+								key={index}
 								sx={{
 									fontSize: '0.5rem',
 									color: 'text.secondary',
@@ -406,9 +483,9 @@ const AHUInlineTrend = ({ machine, currentValue }) => {
 							)}
 						</Box>
 						<Stack direction="row" justifyContent="space-between">
-							{['12:00 am', '6:00 am', '12:00 pm', '6:00 pm'].map((label) => (
+							{xLabels.map((label, index) => (
 								<Typography
-									key={label}
+									key={index}
 									sx={{ fontSize: '0.48rem', color: 'text.secondary' }}
 								>
 									{label}
@@ -449,26 +526,29 @@ const AHUOperatingStatus = ({ machine }) => {
 	const items = [
 		{
 			label: 'Setpoint',
-			value: `${formatNumber(
-				machine?.setpoint_temperature ?? machine?.setpoint,
-				1,
-				{ fallback: '-' }
-			)} °C`,
+			value: isMissing(machine?.set_temperature)
+				? '-'
+				: `${formatNumber(machine.set_temperature, 1, { fallback: '-' })} °C`,
 			icon: <AdjustRounded />,
 			color: '#2563EB',
 		},
 		{
 			label: 'AHU Mode',
-			value: machine?.mode || machine?.ahu_mode || '-',
+			value: AHU_MODE_LABELS[machine?.ahu_mode] || machine?.ahu_mode || '-',
 			icon: <SettingsRounded />,
 			color: '#7C3AED',
 		},
 		{
 			label: 'AHU Status',
-			value: machine?.ahu_status || machine?.operating_status || '-',
-			caption: machine?.status_description || 'Unit is stopped',
+			value: AHU_VFD_LABELS[machine?.ahu_status] || machine?.ahu_status || '-',
+			caption:
+				machine?.ahu_status === 'ON'
+					? 'Unit is running'
+					: machine?.ahu_status === 'OFF'
+					  ? 'Unit is stopped'
+					  : 'Not reported yet',
 			icon: <PowerSettingsNewRounded />,
-			color: '#E11D48',
+			color: machine?.ahu_status === 'ON' ? '#16A34A' : '#E11D48',
 		},
 	];
 	return (
@@ -546,15 +626,15 @@ const AHUOperatingStatus = ({ machine }) => {
 	);
 };
 
-const AHUCard = ({ machine, onOpenTrend }) => {
-	const isOnline = machine?.status?.toLowerCase() === 'online';
-	const statusColor = isOnline ? '#16A34A' : '#EF3340';
-	const raTemperature = machine?.ra_temperature ?? machine?.inlet_temperature;
-	const actuatorStatus = machine?.actuator_status ?? machine?.pressure;
-	const raChange =
-		machine?.ra_temperature_change ?? machine?.temperature_change;
-	const actuatorChange =
-		machine?.actuator_status_change ?? machine?.pressure_change;
+const AHUCard = ({ machine, onOpenTrend, onOpenControl }) => {
+	const isOnline = machine?.status !== 'OFFLINE';
+	const { label: statusLabel, color: statusColor } = getAhuStatusMeta(
+		machine?.status
+	);
+	const raTemperature = machine?.sensor_temperature;
+	// Rendered as received: the API value is not guaranteed to be 0–100.
+	const actuatorPercentage = machine?.actuator_percentage;
+	const diagram = AHU_DIAGRAM_STATES[getAhuDiagramState(machine)];
 
 	return (
 		<Box
@@ -655,8 +735,8 @@ const AHUCard = ({ machine, onOpenTrend }) => {
 							noWrap
 							sx={{ fontSize: MACHINE_CARD_DESIGN.helperSize }}
 						>
-							{formatTimestamp(machine?.last_updated || machine?.latest_ts) ||
-								'-'}
+							{isOnline ? '' : 'Last seen '}
+							{formatAhuTimestamp(machine?.last_updated) || '-'}
 						</Typography>
 					</Stack>
 					<Typography
@@ -668,8 +748,7 @@ const AHUCard = ({ machine, onOpenTrend }) => {
 							letterSpacing: '0.14em',
 						}}
 					>
-						REAL-TIME MONITORING · HW ID:{' '}
-						{machine?.device_uid || getMachineId(machine) || '-'}
+						REAL-TIME MONITORING · HW ID: {machine?.device_uid || '-'}
 					</Typography>
 				</Box>
 				<Stack
@@ -696,7 +775,7 @@ const AHUCard = ({ machine, onOpenTrend }) => {
 					<Typography
 						sx={{ fontSize: MACHINE_CARD_DESIGN.statusSize, fontWeight: 900 }}
 					>
-						{isOnline ? 'ONLINE' : 'OFFLINE'}
+						{statusLabel}
 					</Typography>
 				</Stack>
 				<Typography
@@ -727,49 +806,81 @@ const AHUCard = ({ machine, onOpenTrend }) => {
 					label="RA Temperature (PT1000)"
 					value={`${formatNumber(raTemperature, 2, { fallback: '-' })} °C`}
 					color="#16A34A"
-					change={raChange}
+					change={machine?.sensor_temperature_change_pct}
 				/>
 				<AHUMetric
 					icon={<SettingsRounded />}
 					label="Actuator Status"
 					value={
-						machine?.actuator_status !== null &&
-						machine?.actuator_status !== undefined
-							? `${formatNumber(actuatorStatus, 1, { fallback: '-' })}%`
-							: `${formatNumber(actuatorStatus, 2, { fallback: '-' })}%`
+						isMissing(actuatorPercentage)
+							? '-'
+							: `${formatNumber(actuatorPercentage, 1, { fallback: '-' })}%`
 					}
 					color="#7C3AED"
-					change={actuatorChange}
+					change={machine?.actuator_percentage_change_pct}
 				/>
 			</Box>
 
 			<Box
 				sx={{
 					height: { xs: 150, sm: 175, xl: 190 },
-					display: 'grid',
-					placeItems: 'center',
+					display: 'flex',
+					flexDirection: 'column',
+					gap: 0.5,
 					py: 0.5,
 					overflow: 'hidden',
 				}}
 			>
 				<Box
 					component="img"
-					src={AHU_IMAGE}
+					src={diagram.image}
 					alt={`${machine?.name || 'AHU'} airflow diagram`}
 					sx={{
+						flex: 1,
+						minHeight: 0,
 						width: '100%',
-						height: '100%',
 						objectFit: 'contain',
 						objectPosition: 'center',
 					}}
 				/>
+				<Stack
+					direction="row"
+					alignItems="center"
+					spacing={0.75}
+					minWidth={0}
+					role="status"
+				>
+					<Box
+						sx={{
+							width: 8,
+							height: 8,
+							borderRadius: '50%',
+							bgcolor: diagram.color,
+							flexShrink: 0,
+						}}
+					/>
+					<Typography
+						noWrap
+						title={diagram.message}
+						sx={{
+							fontSize: MACHINE_CARD_DESIGN.helperSize,
+							color: 'text.secondary',
+						}}
+					>
+						{diagram.message}
+					</Typography>
+				</Stack>
 			</Box>
 
-			<AHUTemperatureRange machine={machine} value={raTemperature} />
-			<AHUInlineTrend machine={machine} currentValue={raTemperature} />
+			<AHUTemperatureRange machine={machine} />
+			<AHUInlineTrend
+				machineId={getMachineId(machine)}
+				currentValue={raTemperature}
+				onExpand={() => onOpenTrend(machine)}
+			/>
 			<AHUOperatingStatus machine={machine} />
 			<Button
-				onClick={() => onOpenTrend(machine)}
+				onClick={() => onOpenControl(machine)}
 				fullWidth
 				variant="contained"
 				color={isOnline ? 'success' : 'error'}
@@ -795,6 +906,7 @@ const AHUCard = ({ machine, onOpenTrend }) => {
 
 const AHUTrend = ({ machine }) => {
 	const [data, setData] = useState([]);
+	const [unit, setUnit] = useState('°C');
 	const [loading, setLoading] = useState(true);
 
 	useEffect(() => {
@@ -805,12 +917,13 @@ const AHUTrend = ({ machine }) => {
 				const response = await api.get(
 					API_URLS.AHU_MACHINE_LIST_TREND(
 						getMachineId(machine),
-						'inlet_temperature',
-						24
+						TREND_PARAMETER,
+						TREND_HOURS
 					)
 				);
 				if (active) {
 					setData(response?.data?.data || []);
+					setUnit(response?.meta?.unit || '°C');
 				}
 			} catch (error) {
 				console.error('AHU trend API failed:', error);
@@ -841,7 +954,7 @@ const AHUTrend = ({ machine }) => {
 			<CustomApexChart
 				series={getChartSeries(data, {
 					actual: 'value',
-					actualLabel: machine?.name || 'AHU',
+					actualLabel: `RA Temperature (${unit})`,
 				})}
 				type="line"
 				colors={['#16A34A']}
@@ -855,14 +968,15 @@ const AHUTrend = ({ machine }) => {
 const downloadMachines = (machines) => {
 	const csv = Papa.unparse(
 		machines.map((machine) => ({
-			Name: machine?.name || machine?.slave_name || 'AHU',
+			Name: machine?.name || 'AHU',
+			'HW ID': machine?.device_uid ?? '',
 			Status: machine?.status || 'N/A',
-			'RA Temperature':
-				machine?.ra_temperature ?? machine?.inlet_temperature ?? '',
-			'Outlet Temperature': machine?.outlet_temperature ?? '',
-			'Flow Temperature': machine?.flow_temperature ?? '',
-			'Instant Flow': machine?.instant_flow ?? '',
-			Pressure: machine?.pressure ?? '',
+			'RA Temperature (°C)': machine?.sensor_temperature ?? '',
+			'Actuator (%)': machine?.actuator_percentage ?? '',
+			'Setpoint (°C)': machine?.set_temperature ?? '',
+			'AHU Mode': machine?.ahu_mode ?? '',
+			'AHU Status': machine?.ahu_status ?? '',
+			'Last Updated (IST)': machine?.last_updated ?? '',
 		}))
 	);
 	const url = URL.createObjectURL(
@@ -880,29 +994,64 @@ const downloadMachines = (machines) => {
 };
 
 const AHUMachineList = () => {
-	const { slavesData } = useCommonData();
+	const { slaveOptions } = useAhuSlaves();
 	const [machineListData, setMachineListData] = useState(null);
 	const [selectedSlaveId, setSelectedSlaveId] = useState(null);
 	const [loading, setLoading] = useState(true);
+	const [error, setError] = useState(null);
 	const [trendMachine, setTrendMachine] = useState(null);
+	const [controlMachineId, setControlMachineId] = useState(null);
+	const requestIdRef = useRef(0);
 
-	useEffect(() => {
-		const load = async () => {
-			try {
-				setLoading(true);
-				const response = await api.get(API_URLS.AHU_MACHINE_LIST_DATA);
-				if (response?.success) {
-					setMachineListData(response.data);
-				}
-			} catch (error) {
-				console.error('AHU machine list fetch failed:', error);
+	// `silent` refreshes (polling, after a command ACK) keep the grid on
+	// screen instead of swapping it for the loader.
+	const loadMachines = useCallback(async ({ silent = false } = {}) => {
+		const requestId = ++requestIdRef.current;
+		if (!silent) {
+			setLoading(true);
+		}
+		try {
+			const response = await api.get(API_URLS.AHU_MACHINE_LIST_DATA);
+			if (requestId !== requestIdRef.current) {
+				return;
+			}
+			if (!response?.success) {
+				throw { data: response };
+			}
+			setMachineListData(response.data);
+			setError(null);
+		} catch (err) {
+			if (requestId !== requestIdRef.current) {
+				return;
+			}
+			console.error('AHU machine list fetch failed:', err);
+			// A failed background refresh keeps the last good data on screen.
+			if (!silent) {
 				setMachineListData(null);
-			} finally {
+			}
+			setError(getAhuErrorMessage(err, 'Unable to load AHU machines.'));
+		} finally {
+			if (!silent && requestId === requestIdRef.current) {
 				setLoading(false);
 			}
-		};
-		load();
+		}
 	}, []);
+
+	useEffect(() => {
+		loadMachines();
+		const timer = setInterval(() => {
+			// No push channel yet, so the grid polls; skip while the tab is hidden.
+			if (document.visibilityState === 'visible') {
+				loadMachines({ silent: true });
+			}
+		}, AHU_MACHINE_LIST_POLL_MS);
+		return () => clearInterval(timer);
+	}, [loadMachines]);
+
+	const handleCommandAcked = useCallback(
+		() => loadMachines({ silent: true }),
+		[loadMachines]
+	);
 
 	const machines = machineListData?.machines || [];
 	const filteredMachines = useMemo(
@@ -914,6 +1063,17 @@ const AHUMachineList = () => {
 							String(getMachineId(machine)) === String(selectedSlaveId)
 				  ),
 		[machines, selectedSlaveId]
+	);
+	// Looked up by id so the panel always sees the latest polled values.
+	const controlMachine = useMemo(
+		() =>
+			isMissing(controlMachineId)
+				? null
+				: machines.find(
+						(machine) =>
+							String(getMachineId(machine)) === String(controlMachineId)
+				  ) || null,
+		[machines, controlMachineId]
 	);
 
 	return (
@@ -936,10 +1096,7 @@ const AHUMachineList = () => {
 			>
 				<Box sx={{ width: { xs: '100%', sm: 300 } }}>
 					<CustomAutocomplete
-						options={(slavesData || []).map((slave) => ({
-							label: slave.slave_name,
-							value: slave.slave_id,
-						}))}
+						options={slaveOptions}
 						value={selectedSlaveId ?? ''}
 						onChange={(option) => setSelectedSlaveId(option?.value ?? null)}
 						label="Search AHU devices..."
@@ -960,6 +1117,11 @@ const AHUMachineList = () => {
 			</Stack>
 
 			<Box sx={{ flex: 1, minHeight: 0, overflow: 'auto', pt: 1.5 }}>
+				{error && !loading && (
+					<Alert severity="error" sx={{ mb: 1.5 }}>
+						{error}
+					</Alert>
+				)}
 				{loading ? (
 					<Loading />
 				) : filteredMachines.length ? (
@@ -973,7 +1135,13 @@ const AHUMachineList = () => {
 								key={getMachineId(machine)}
 								sx={{ display: 'flex' }}
 							>
-								<AHUCard machine={machine} onOpenTrend={setTrendMachine} />
+								<AHUCard
+									machine={machine}
+									onOpenTrend={setTrendMachine}
+									onOpenControl={(item) =>
+										setControlMachineId(getMachineId(item))
+									}
+								/>
 							</Grid>
 						))}
 					</Grid>
@@ -985,14 +1153,37 @@ const AHUMachineList = () => {
 			<PremiumModal
 				open={Boolean(trendMachine)}
 				onClose={() => setTrendMachine(null)}
-				title={`${
-					trendMachine?.name || trendMachine?.slave_name || 'AHU'
-				} - Temperature Trend`}
+				title={`${trendMachine?.name || 'AHU'} - RA Temperature Trend (24h)`}
 				confirmText={null}
 				cancelText={null}
 				type="chart"
 			>
 				{trendMachine ? <AHUTrend machine={trendMachine} /> : null}
+			</PremiumModal>
+
+			<PremiumModal
+				open={Boolean(controlMachine)}
+				onClose={() => setControlMachineId(null)}
+				title="Control AHU"
+				subtitle={
+					controlMachine
+						? `${controlMachine.name || 'AHU'} · HW ID ${
+								controlMachine.device_uid || '-'
+						  }`
+						: null
+				}
+				maxWidth={500}
+				confirmText={null}
+				cancelText={null}
+			>
+				{controlMachine ? (
+					<AHUControlPanel
+						key={getMachineId(controlMachine)}
+						machine={controlMachine}
+						onAcked={handleCommandAcked}
+						onClose={() => setControlMachineId(null)}
+					/>
+				) : null}
 			</PremiumModal>
 		</Box>
 	);

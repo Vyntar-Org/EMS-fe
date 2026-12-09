@@ -26,6 +26,7 @@ export const buildTheme = (mode) => {
 			action: palette.action,
 			// Custom tokens — usable in sx: "surface.muted", "brand.gold", ...
 			surface: palette.surface,
+			control: palette.control,
 			brand: BRAND,
 		},
 		shape: {

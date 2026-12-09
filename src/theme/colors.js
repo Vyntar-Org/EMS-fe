@@ -61,6 +61,13 @@ export const LIGHT = {
 		zebra: '#E7F3FF4A', // table row striping / pagination strip
 		successTint: '#E8F5E9', // "online" / healthy status chip backgrounds
 	},
+	// Device-control accent (AHU control dialog: selected options, send button)
+	control: {
+		main: '#0F6B5C',
+		hover: '#0B5649',
+		tint: '#E8F5F1', // selected option / stepper button background
+		contrastText: '#FFFFFF',
+	},
 	action: {
 		hover: 'rgba(0, 0, 0, 0.04)',
 	},
@@ -103,6 +110,12 @@ export const DARK = {
 		tableHead: '#25325A',
 		zebra: 'rgba(255, 255, 255, 0.04)',
 		successTint: 'rgba(74, 222, 128, 0.16)',
+	},
+	control: {
+		main: '#2FA48E',
+		hover: '#3DBBA3',
+		tint: 'rgba(47, 164, 142, 0.16)',
+		contrastText: '#FFFFFF',
 	},
 	action: {
 		hover: 'rgba(255, 255, 255, 0.08)',

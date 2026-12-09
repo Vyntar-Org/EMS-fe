@@ -8,8 +8,8 @@ import { SubAppContextBar } from '../components/layout/SubAppContextBar';
 import { useApplications } from '../contexts/ApplicationContext';
 import { useAuth } from '../contexts/AuthContext';
 import { layoutBackgroundSx } from '../helpers/layoutImages';
-import { getPagePath, pageComponentMap } from '../helpers/pageMapping';
 import { preloadAppImages } from '../helpers/preloadImages';
+import { getApplicationLandingPath } from '../helpers/subApps.jsx';
 import { useIdleAutoCycle } from '../hooks/useIdleAutoCycle.js';
 
 export const PrivateLayout = () => {
@@ -36,16 +36,12 @@ export const PrivateLayout = () => {
 			switchApp(newAppCode);
 			const app = applications.find((a) => a.code === newAppCode);
 			if (app) {
-				const defaultPage =
-					app.default_landing_page ||
-					app.pages?.find((pageCode) => pageComponentMap[pageCode]) ||
-					app.pages?.[0] ||
-					'DASHBOARD';
-				const path = getPagePath(defaultPage, newAppCode);
-				navigate(path);
+				navigate(
+					getApplicationLandingPath(app, user?.landing) || '/unauthorized'
+				);
 			}
 		},
-		[applications, navigate, switchApp]
+		[applications, navigate, switchApp, user]
 	);
 
 	const handleAppChange = useCallback(
