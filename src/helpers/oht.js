@@ -4,7 +4,7 @@ export async function getWaterMonitoringMachines({ signal } = {}) {
 	const response = await api.get(API_URLS.WATER_MONITORING_MACHINE_LIST, {
 		signal,
 	});
-	
+
 	if (response?.success === false) {
 		throw new Error('Unable to load Water Monitoring machines.');
 	}

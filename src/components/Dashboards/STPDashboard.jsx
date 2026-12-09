@@ -61,7 +61,9 @@ const getTrendSeriesLabel = (name) => {
 
 const findTrendSeriesLabel = (series, keyword) => {
 	const name = series.find((item) =>
-		String(item?.name || '').toLowerCase().includes(keyword)
+		String(item?.name || '')
+			.toLowerCase()
+			.includes(keyword)
 	)?.name;
 	return name ? getTrendSeriesLabel(name) : undefined;
 };
@@ -70,7 +72,9 @@ const getTrendAxisMax = (series, labels) => {
 	const values = series
 		.filter((item) => labels.includes(item.name))
 		.flatMap((item) => item.data || [])
-		.map((point) => Number(point && typeof point === 'object' ? point.y : point))
+		.map((point) =>
+			Number(point && typeof point === 'object' ? point.y : point)
+		)
 		.filter(Number.isFinite);
 	const maximum = Math.max(0, ...values);
 	if (maximum === 0) {
@@ -223,7 +227,7 @@ const STPDashboard = () => {
 						min: 0,
 						title: { text: 'TDS (ppm)' },
 					},
-				]
+			  ]
 			: []),
 		...(phTrendLabel
 			? [
@@ -240,7 +244,7 @@ const STPDashboard = () => {
 							formatter: (value) => formatChartValue(value),
 						},
 					},
-				]
+			  ]
 			: []),
 		...(codBodTrendLabels.length
 			? [
@@ -253,7 +257,7 @@ const STPDashboard = () => {
 						axisBorder: { show: false },
 						axisTicks: { show: false },
 					},
-				]
+			  ]
 			: []),
 	];
 	const trendColors = getCategoricalColors(trendSeries.length || 4);
@@ -451,7 +455,10 @@ const STPDashboard = () => {
 									lineHeight: 1.15,
 								}}
 							>
-								<Box component="span" sx={{ fontSize: '1rem', fontWeight: 700 }}>
+								<Box
+									component="span"
+									sx={{ fontSize: '1rem', fontWeight: 700 }}
+								>
 									Historical Trends
 								</Box>
 								<Typography
@@ -475,16 +482,16 @@ const STPDashboard = () => {
 								alignItems="center"
 								gap={0.5}
 								sx={{
-								'& .apexcharts-toolbar': {
-									position: 'relative !important',
-									top: 'auto !important',
-									right: 'auto !important',
-									left: 'auto !important',
-									margin: '0 0 0 2px',
-									padding: 0,
-									zIndex: 1,
-								},
-							}}
+									'& .apexcharts-toolbar': {
+										position: 'relative !important',
+										top: 'auto !important',
+										right: 'auto !important',
+										left: 'auto !important',
+										margin: '0 0 0 2px',
+										padding: 0,
+										zIndex: 1,
+									},
+								}}
 							>
 								<ToggleButtonGroup
 									value={trendRange}
@@ -546,8 +553,8 @@ const STPDashboard = () => {
 											<CustomApexChart
 												series={chartTrendSeries}
 												type="line"
-												colors={displayedTrendSeries.map((series) =>
-													trendColors[trendSeries.indexOf(series)]
+												colors={displayedTrendSeries.map(
+													(series) => trendColors[trendSeries.indexOf(series)]
 												)}
 												xAxesType="category"
 												categories={visibleTrendCategories.map(
@@ -557,58 +564,63 @@ const STPDashboard = () => {
 												meta={historyTrends?.meta}
 												tickAmount={6}
 												tooltipPointerGap={64}
-											toolbarTargetId="stp-historical-trend-tools"
+												toolbarTargetId="stp-historical-trend-tools"
 												customOptions={{
-											chart: {
-												parentHeightOffset: 0,
-												toolbar: {
-													show: true,
-													tools: {
-														download: true,
-														selection: false,
-														zoom: false,
-														zoomin: false,
-														zoomout: false,
-														pan: false,
-														reset: false,
-													},
-												},
-											},
-											legend: {
-												show: true,
-												position: 'bottom',
-												horizontalAlign: 'left',
-											offsetY: -4,
-											},
-											grid: {
-													strokeDashArray: 4,
-											padding: { top: -8, right: 16, bottom: -8, left: 16 },
-											},
-												xaxis: {
-											title: { text: 'Time', offsetY: -16 },
-													labels: {
-														trim: false,
-														hideOverlappingLabels: false,
-														formatter: (value) => String(value ?? ''),
-													},
-												},
-												yaxis: trendYAxes,
-											responsive: [
-												{
-													breakpoint: 900,
-													options: { xaxis: { tickAmount: 4 } },
-												},
-												{
-													breakpoint: 600,
-													options: {
-														xaxis: {
-															tickAmount: 2,
-															labels: { rotate: -45, trim: false },
+													chart: {
+														parentHeightOffset: 0,
+														toolbar: {
+															show: true,
+															tools: {
+																download: true,
+																selection: false,
+																zoom: false,
+																zoomin: false,
+																zoomout: false,
+																pan: false,
+																reset: false,
+															},
 														},
 													},
-												},
-											],
-											}}
+													legend: {
+														show: true,
+														position: 'bottom',
+														horizontalAlign: 'left',
+														offsetY: -4,
+													},
+													grid: {
+														strokeDashArray: 4,
+														padding: {
+															top: -8,
+															right: 16,
+															bottom: -8,
+															left: 16,
+														},
+													},
+													xaxis: {
+														title: { text: 'Time', offsetY: -16 },
+														labels: {
+															trim: false,
+															hideOverlappingLabels: false,
+															formatter: (value) => String(value ?? ''),
+														},
+													},
+													yaxis: trendYAxes,
+													responsive: [
+														{
+															breakpoint: 900,
+															options: { xaxis: { tickAmount: 4 } },
+														},
+														{
+															breakpoint: 600,
+															options: {
+																xaxis: {
+																	tickAmount: 2,
+																	labels: { rotate: -45, trim: false },
+																},
+															},
+														},
+													],
+												}}
 											/>
 										</Box>
 									) : (
