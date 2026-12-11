@@ -163,7 +163,7 @@ export const AppRoutes = () => {
 			{/* Private Routes */}
 			<Route element={<PrivateLayout />}>
 				<Route
-					path="/dashboard2"
+					path="energy/dashboard2"
 					element={
 						<Suspense fallback={<RouteLoadingBar />}>
 							<EnergyAnalyticsDashboard />
