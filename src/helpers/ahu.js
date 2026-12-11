@@ -91,7 +91,8 @@ export const AHU_SETPOINT_MAX = 40;
 
 export const AHU_COMMAND_IN_FLIGHT = ['PENDING', 'PUBLISHED'];
 export const AHU_COMMAND_POLL_MS = 2500;
-export const AHU_COMMAND_POLL_CAP_MS = 60_000;
+// How long the control dialog waits for the device to ACK before giving up.
+export const AHU_COMMAND_POLL_CAP_MS = 30_000;
 
 export const isAhuCommandInFlight = (command) =>
 	AHU_COMMAND_IN_FLIGHT.includes(command?.status);

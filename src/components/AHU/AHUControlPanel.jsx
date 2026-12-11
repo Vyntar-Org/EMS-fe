@@ -37,7 +37,7 @@ const PHASE = {
 	IDLE: 'idle',
 	SUBMITTING: 'submitting',
 	IN_FLIGHT: 'in_flight', // PENDING / PUBLISHED, polling
-	STALLED: 'stalled', // polling cap reached without a terminal status
+	STALLED: 'stalled', // no ACK within the polling cap: tell the user, then close
 	ACKED: 'acked',
 	FAILED: 'failed', // FAILED / TIMED_OUT, or the POST itself failed
 	FORBIDDEN: 'forbidden',
@@ -54,14 +54,18 @@ const getInitialForm = (machine) => ({
 
 const getCommand = (response) => response?.data?.command ?? null;
 
-const SETPOINT_STEP = 0.5;
+const SETPOINT_STEP = 1;
 
 // After the device acknowledges, the dialog closes itself after this delay.
 const AUTO_CLOSE_MS = 2000;
 
-// Round away float drift from repeated 0.5 steps (e.g. 24.499999).
-const roundToStep = (value) =>
-	Math.round(value / SETPOINT_STEP) * SETPOINT_STEP;
+// With no ACK in time, the "try again" notice stays up this long before close.
+const STALLED_CLOSE_MS = 3000;
+
+// The stepper moves in whole degrees: a fractional value (e.g. 24.5) snaps to
+// the next whole number in the direction pressed (25 on +, 24 on -).
+const stepUp = (value) => Math.floor(value) + SETPOINT_STEP;
+const stepDown = (value) => Math.ceil(value) - SETPOINT_STEP;
 
 const ControlField = ({ label, labelId, children }) => (
 	<Box>
@@ -165,7 +169,7 @@ const SetpointStepper = ({
 			<ButtonBase
 				aria-label="Decrease setpoint"
 				disabled={!canStep}
-				onClick={() => onChange(String(roundToStep(number - SETPOINT_STEP)))}
+				onClick={() => onChange(String(stepDown(number)))}
 				sx={stepperButtonSx}
 			>
 				<RemoveRounded />
@@ -195,8 +199,8 @@ const SetpointStepper = ({
 			/>
 			<ButtonBase
 				aria-label="Increase setpoint"
-				disabled={!canStep || number + SETPOINT_STEP > AHU_SETPOINT_MAX}
-				onClick={() => onChange(String(roundToStep(number + SETPOINT_STEP)))}
+				disabled={!canStep || stepUp(number) > AHU_SETPOINT_MAX}
+				onClick={() => onChange(String(stepUp(number)))}
 				sx={stepperButtonSx}
 			>
 				<AddRounded />
@@ -229,7 +233,7 @@ const StatusBanner = ({ phase, command, message, autoClosing }) => {
 	if (phase === PHASE.STALLED) {
 		return (
 			<Alert severity="warning" icon={<HourglassTopRounded />}>
-				Still waiting for the device. Check again in a moment.
+				Please try again in a few seconds.
 			</Alert>
 		);
 	}
@@ -282,6 +286,14 @@ const AHUControlPanel = ({ machine, onAcked, onClose }) => {
 		const timer = setTimeout(() => onCloseRef.current?.(), AUTO_CLOSE_MS);
 		return () => clearTimeout(timer);
 	}, [phase, autoClosing]);
+
+	useEffect(() => {
+		if (phase !== PHASE.STALLED) {
+			return undefined;
+		}
+		const timer = setTimeout(() => onCloseRef.current?.(), STALLED_CLOSE_MS);
+		return () => clearTimeout(timer);
+	}, [phase]);
 
 	const updateForm = (field, value) => {
 		setAutoClosing(false);
@@ -577,31 +589,7 @@ const AHUControlPanel = ({ machine, onAcked, onClose }) => {
 				>
 					Close
 				</Button>
-				{phase === PHASE.STALLED ? (
-					<Button
-						variant="outlined"
-						onClick={() => {
-							pollStartedAtRef.current = Date.now();
-							setPhase(PHASE.IN_FLIGHT);
-							pollCommand(command?.id);
-						}}
-						disabled={!command?.id}
-						sx={{
-							height: 44,
-							px: 2.5,
-							borderRadius: '10px',
-							fontWeight: 700,
-							color: 'control.main',
-							borderColor: 'control.main',
-							'&:hover': {
-								borderColor: 'control.hover',
-								backgroundColor: 'control.tint',
-							},
-						}}
-					>
-						Check again
-					</Button>
-				) : (
+				{phase === PHASE.STALLED ? null : (
 					<Button
 						variant="contained"
 						disableElevation
