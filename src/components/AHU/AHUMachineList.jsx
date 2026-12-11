@@ -843,7 +843,7 @@ const AHUCard = ({ machine, onOpenTrend, onOpenControl }) => {
 						objectPosition: 'center',
 					}}
 				/>
-				<Stack
+				{/* <Stack
 					direction="row"
 					alignItems="center"
 					spacing={0.75}
@@ -869,7 +869,7 @@ const AHUCard = ({ machine, onOpenTrend, onOpenControl }) => {
 					>
 						{diagram.message}
 					</Typography>
-				</Stack>
+				</Stack> */}
 			</Box>
 
 			<AHUTemperatureRange machine={machine} />
