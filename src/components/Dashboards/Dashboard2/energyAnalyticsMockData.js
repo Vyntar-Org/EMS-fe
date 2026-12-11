@@ -63,18 +63,18 @@ export const kpis = [
 ];
 
 export const sources = [
-	{ name: 'Main', value: 805.13, share: '85.8%', color: '#2584ed' },
-	{ name: 'Backup', value: 0, share: '0.0%', color: '#f3a12c' },
-	{ name: 'Green', value: 133.23, share: '14.2%', color: '#28af74' },
+	{ name: 'Main', value: 805.13, share: '85.8%', tone: 'blue' },
+	{ name: 'Backup', value: 0, share: '0.0%', tone: 'orange' },
+	{ name: 'Green', value: 133.23, share: '14.2%', tone: 'green' },
 ];
 
 export const equipment = [
-	{ name: 'EB Incomer', value: 328.4, share: '35.0%', color: '#2484ed' },
-	{ name: 'HVAC', value: 182.6, share: '19.5%', color: '#40b481' },
-	{ name: 'Compressors', value: 136.8, share: '14.6%', color: '#f3a038' },
-	{ name: 'Lighting', value: 98.7, share: '10.5%', color: '#9b77ed' },
-	{ name: 'Production', value: 92.1, share: '9.8%', color: '#70a5ea' },
-	{ name: 'Others', value: 99.9, share: '10.6%', color: '#a8b7ca' },
+	{ name: 'EB Incomer', value: 328.4, share: '35.0%', tone: 'blue' },
+	{ name: 'HVAC', value: 182.6, share: '19.5%', tone: 'green' },
+	{ name: 'Compressors', value: 136.8, share: '14.6%', tone: 'orange' },
+	{ name: 'Lighting', value: 98.7, share: '10.5%', tone: 'purple' },
+	{ name: 'Production', value: 92.1, share: '9.8%', tone: 'production' },
+	{ name: 'Others', value: 99.9, share: '10.6%', tone: 'neutral' },
 ];
 
 export const insights = [

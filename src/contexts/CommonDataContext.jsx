@@ -115,8 +115,7 @@ export const CommonDataContextProvider = ({ children }) => {
 			selectedApp &&
 			appName &&
 			usesSharedCommonData &&
-			!matchPath('/dashboard2', pathname) &&
-			!matchPath('/energy/dashboard2', pathname)
+			!matchPath('/dashboard2', pathname)
 	);
 
 	const slavesQuery = useQuery({

@@ -26,6 +26,17 @@ export const BRAND = {
 
 // ── Light mode ──────────────────────────────────────────────────────────
 export const LIGHT = {
+	energyAnalytics: {
+		blue: '#2584ed',
+		orange: '#b96010',
+		green: '#198352',
+		comparison: '#5279a5',
+		yellow: '#b47609',
+		purple: '#7350ae',
+		red: '#ba2034',
+		production: '#2871be',
+		neutral: '#64748b',
+	},
 	primary: {
 		main: BRAND.navy,
 		light: '#1A4D80',
@@ -68,6 +79,17 @@ export const LIGHT = {
 
 // ── Dark mode ───────────────────────────────────────────────────────────
 export const DARK = {
+	energyAnalytics: {
+		blue: '#69b3ff',
+		orange: '#ffae58',
+		green: '#65dba2',
+		comparison: '#96b7df',
+		yellow: '#f4c655',
+		purple: '#cba7ff',
+		red: '#ff919b',
+		production: '#a3c8ff',
+		neutral: '#a8b7ca',
+	},
 	primary: {
 		// Raw #003366 is too dark against dark surfaces — use a lifted navy for
 		// interactive elements while BRAND.navy stays available via palette.brand

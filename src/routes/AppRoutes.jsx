@@ -1,6 +1,6 @@
 import { LinearProgress } from '@mui/material';
 import { lazy, Suspense, useEffect, useMemo } from 'react';
-import { Routes, Route, Navigate, Outlet, useParams } from 'react-router-dom';
+import { Routes, Route, Navigate, useParams } from 'react-router-dom';
 
 import { useApplications } from '../contexts/ApplicationContext';
 import { useAuth } from '../contexts/AuthContext';
@@ -14,7 +14,7 @@ import { routesConfig } from './config';
 import { ProtectedRoute } from './ProtectedRoute';
 
 const EnergyAnalyticsDashboard = lazy(
-	() => import('../components/Dashboard2/EnergyAnalyticsDashboard')
+	() => import('../components/Dashboards/Dashboard2/EnergyAnalyticsDashboard')
 );
 
 // Suspense fallback for lazy-loaded page chunks — a slim top bar instead of
@@ -160,35 +160,16 @@ export const AppRoutes = () => {
 				))}
 			</Route>
 
-			{/* The mock dashboard is available without an account or app grant. */}
-			<Route
-				path="/energy/dashboard2"
-				element={<Navigate to="/dashboard2" replace />}
-			/>
-			<Route
-				path="/dashboard2"
-				element={
-					user ? (
-						<PrivateLayout />
-					) : (
-						<main style={{ height: '100dvh' }}>
-							<Outlet />
-						</main>
-					)
-				}
-			>
+			{/* Private Routes */}
+			<Route element={<PrivateLayout />}>
 				<Route
-					index
+					path="/dashboard2"
 					element={
 						<Suspense fallback={<RouteLoadingBar />}>
 							<EnergyAnalyticsDashboard />
 						</Suspense>
 					}
 				/>
-			</Route>
-
-			{/* Private Routes */}
-			<Route element={<PrivateLayout />}>
 				{/* Root redirect to first page of selected app */}
 				<Route index element={<Navigate to={getDefaultPagePath} replace />} />
 
