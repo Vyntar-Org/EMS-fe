@@ -219,16 +219,59 @@ const SOLAR_ANALYTICS = {
 		`/applications/solar/analytics/?slave_id=${slaveId}&parameters=${parameters}&from_datetime=${from_datetime}&to_datetime=${to_datetime}`,
 };
 
-// AHU currently follows the Solar HVAC backend contract. These aliases live in
-// the established central URL registry so dedicated endpoints can replace them
-// later without coupling the independent AHU page implementations to Solar.
+// AHU is an HVAC sub-app, so its endpoints live under the parent's path
+// (see the AHU Frontend Integration Guide), not as a top-level application.
+const AHU_ROOT = '/applications/hvac/ahu/';
+
+const toQuery = (params) =>
+	new URLSearchParams(
+		Object.entries(params).filter(
+			([, value]) => value !== undefined && value !== null && value !== ''
+		)
+	).toString();
+
 const AHU = {
-	AHU_MACHINE_LIST_DATA: SOLAR_MACHINE_LIST.SOLAR_MACHINE_LIST_DATA,
+	AHU_MACHINE_LIST_DATA: `${AHU_ROOT}machine-list/`,
+	// parameter: sensor_temperature | actuator_percentage | set_temperature
 	AHU_MACHINE_LIST_TREND: (slaveId, parameter, hours = 6) =>
-		SOLAR_MACHINE_LIST.SOLAR_MACHINE_LIST_TREND(slaveId, parameter, hours),
-	AHU_LOGS_DATA: (...args) => SOLAR_LOGS.SOLAR_LOGS_DATA(...args),
-	AHU_ANALYTICS_DATA: (...args) =>
-		SOLAR_ANALYTICS.SOLAR_ANALYTICS_DATA(...args),
+		`${AHU_ROOT}machine-list-trend/?${toQuery({
+			slave_id: slaveId,
+			parameter,
+			hours,
+		})}`,
+	AHU_SLAVES: `${AHU_ROOT}slaves/`,
+	// POST — takes `device_uid` (not the slave id).
+	AHU_COMMAND_CONTROL: `${AHU_ROOT}command-control/`,
+	// Exactly one of `command_id` / `device_uid` is sent.
+	AHU_COMMAND_STATUS: ({ commandId, deviceUid }) =>
+		`${AHU_ROOT}command-control/status/?${toQuery(
+			commandId !== undefined && commandId !== null
+				? { command_id: commandId }
+				: { device_uid: deviceUid }
+		)}`,
+	// The AHU logs API always returns every reading field and takes no
+	// parameter filter; the column selection is applied client-side.
+	AHU_LOGS_DATA: (
+		slaveId,
+		start_datetime,
+		end_datetime,
+		limit = 100,
+		offset = 0
+	) =>
+		`${AHU_ROOT}logs/?${toQuery({
+			slave_id: slaveId,
+			start_datetime,
+			end_datetime,
+			limit,
+			offset,
+		})}`,
+	AHU_ANALYTICS_DATA: (slaveId, parameters, from_datetime, to_datetime) =>
+		`${AHU_ROOT}analytics/?${toQuery({
+			slave_id: slaveId,
+			parameters,
+			from_datetime,
+			to_datetime,
+		})}`,
 };
 
 const WATER_DASHBOARD = {

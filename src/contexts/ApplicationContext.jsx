@@ -1,6 +1,7 @@
 /* eslint-disable react-refresh/only-export-components */
 import { createContext, useContext, useEffect, useState } from 'react';
 
+import { findLandingApplication } from '../helpers/subApps.jsx';
 import { isAdminUser } from '../helpers/userRole';
 
 import { useAuth } from './AuthContext';
@@ -117,6 +118,12 @@ export const ApplicationProvider = ({ children }) => {
 	const [applications, setApplications] = useState([]);
 	const [selectedApp, setSelectedApp] = useState(null);
 	const [appLoading, setAppLoading] = useState(true);
+	// The user whose applications are currently loaded. Right after login,
+	// `user` changes one render before the effect below runs, so `appLoading`
+	// is still false while `applications` is still empty. Routing in that
+	// render found no app and redirected away (to /unauthorized). Comparing
+	// users makes that render count as loading.
+	const [loadedUser, setLoadedUser] = useState(null);
 	const [appError, setAppError] = useState(null);
 
 	// Fetch applications from /me endpoint
@@ -144,6 +151,7 @@ export const ApplicationProvider = ({ children }) => {
 				setSelectedApp(null);
 				setAppError(null);
 				setAppLoading(false);
+				setLoadedUser(null);
 				return;
 			}
 
@@ -176,8 +184,12 @@ export const ApplicationProvider = ({ children }) => {
 					// the app the current URL is actually pointing at, and only fall
 					// back to the API's default landing app when neither is known
 					// (e.g. landing on `/`).
+					// /auth/me `landing.application` may name a sub-app (e.g.
+					// "AHU"), so resolve it to the app that owns it.
 					const defaultApp =
-						appData.find((app) => app.default_landing_page) || appData[0];
+						findLandingApplication(appData, user?.landing) ||
+						appData.find((app) => app.default_landing_page) ||
+						appData[0];
 					const urlAppCode = getAppCodeFromLocation(appData);
 					setSelectedApp(
 						(prevApp) => prevApp || urlAppCode || defaultApp?.code || null
@@ -190,6 +202,7 @@ export const ApplicationProvider = ({ children }) => {
 				setAppError(error.message || 'Failed to load applications');
 			} finally {
 				setAppLoading(false);
+				setLoadedUser(user);
 			}
 		};
 
@@ -212,7 +225,7 @@ export const ApplicationProvider = ({ children }) => {
 			value={{
 				applications,
 				selectedApp,
-				appLoading,
+				appLoading: appLoading || Boolean(user && loadedUser !== user),
 				appError,
 				switchApp,
 				getCurrentApp,

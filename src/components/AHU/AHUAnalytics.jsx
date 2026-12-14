@@ -1,5 +1,6 @@
 import { RestartAlt, Search, Timeline } from '@mui/icons-material';
 import {
+	Alert,
 	Box,
 	Button,
 	Checkbox,
@@ -9,11 +10,14 @@ import {
 } from '@mui/material';
 import { alpha } from '@mui/material/styles';
 import dayjs from 'dayjs';
-import { memo, useCallback, useMemo, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
+import {
+	AHU_ANALYTICS_LABELS,
+	AHU_ANALYTICS_PARAMETER_OPTIONS,
+	getAhuErrorMessage,
+} from '../../constants/ahuLogs';
 import { UNIQUE_PASTEL_BGS } from '../../constants/energyAnalytics';
-import { SOLAR_LOG_COLUMN_MAPPING } from '../../constants/solarLogs';
-import { useCommonData } from '../../contexts/CommonDataContext';
 import { api } from '../../helpers/api';
 import { API_URLS } from '../../helpers/apiUrls';
 import {
@@ -21,6 +25,7 @@ import {
 	getCategoricalColors,
 } from '../../helpers/chartConfig';
 import { basePickerStyles } from '../../helpers/common';
+import { useAhuSlaves } from '../../hooks/useAhuSlaves';
 import CustomApexChart from '../common/CustomApexChart';
 import { CustomAutocomplete } from '../common/CustomAutocomplete';
 import { CustomDatePicker } from '../common/CustomDatePicker';
@@ -44,6 +49,21 @@ const extractActiveKeys = (currentSelectedParams) =>
 		param.value ? param.value.split(',') : []
 	) || [];
 
+const formatApiDateTime = (date) =>
+	date?.isValid?.() ? date.format('YYYY-MM-DD[T]HH:mm:ss') : '';
+
+// Series label carries the display unit the API reports in `meta.parameters`
+// (e.g. "RA Temperature (°C)"), falling back to the static label.
+const getSeriesLabels = (units = {}) =>
+	Object.fromEntries(
+		Object.entries(AHU_ANALYTICS_LABELS).map(([key, label]) => [
+			key,
+			units?.[key] ? `${label} (${units[key]})` : label,
+		])
+	);
+
+// `rawAnalytics` is `{ data: [...points], units: {...} }`. A parameter with no
+// reading at a point's timestamp is null there, which the chart draws as a gap.
 const getProcessedChartData = (rawAnalytics, activeKeys) => {
 	if (!rawAnalytics?.data || rawAnalytics.data.length === 0) {
 		return { series: [], categories: [] };
@@ -55,7 +75,7 @@ const getProcessedChartData = (rawAnalytics, activeKeys) => {
 		series: buildAnalyticsPointSeries(
 			rawData,
 			activeKeys,
-			SOLAR_LOG_COLUMN_MAPPING,
+			getSeriesLabels(rawAnalytics.units),
 			maxPoints
 		),
 	};
@@ -150,6 +170,7 @@ const DeviceFilterRow = memo(
 		handleReset,
 		showCancel,
 		parameterOptions,
+		isLoading,
 	}) => (
 		<Box
 			sx={{
@@ -195,6 +216,9 @@ const DeviceFilterRow = memo(
 					<Button
 						variant="contained"
 						onClick={() => handleSearch(comparisonId)}
+						disabled={
+							!payload?.slave_id || !payload?.parameters?.length || isLoading
+						}
 						startIcon={<Search />}
 						size="small"
 						disableElevation
@@ -259,10 +283,10 @@ const AnalyticsRow = memo(
 		rawAnalytics,
 		currentSelectedParams,
 		isLoading,
+		error,
 		payload,
 		slaveOptions,
 		usedDeviceIds,
-		parametersData,
 		handleFieldChange,
 		handleSearch,
 		handleReset,
@@ -367,14 +391,27 @@ const AnalyticsRow = memo(
 					handleSearch={handleSearch}
 					handleReset={handleReset}
 					showCancel={showCancel}
-					parameterOptions={parametersData}
+					parameterOptions={AHU_ANALYTICS_PARAMETER_OPTIONS}
+					isLoading={isLoading}
 				/>
+
+				{error && (
+					<Alert severity="error" sx={{ mb: 1 }}>
+						{error}
+					</Alert>
+				)}
 
 				<Box height={CHART_CANVAS_HEIGHT}>
 					{isLoading ? (
 						<Loading />
 					) : !processedData.series.length ? (
-						<NoDataFound message="Select a device and parameters, then click Analyze to view insights" />
+						<NoDataFound
+							message={
+								rawAnalytics
+									? 'No AHU readings found for the selected range'
+									: 'Select a device and parameters, then click Analyze to view insights'
+							}
+						/>
 					) : (
 						<CustomApexChart
 							series={processedData.series}
@@ -493,75 +530,106 @@ const MergedAnalyticsRow = memo(({ rows, isAnyLoading }) => {
 MergedAnalyticsRow.displayName = 'MergedAnalyticsRow';
 
 const AHUAnalytics = () => {
-	const { slavesData, parametersData } = useCommonData();
+	const { slaveOptions, slavesError } = useAhuSlaves();
 	const [globalDateTime, setGlobalDateTime] = useState(getDefaultDateRange());
 	const [payloads, setPayloads] = useState({ 1: null });
 	const [analyticsDataMap, setAnalyticsDataMap] = useState({});
 	const [selectedParamsMap, setSelectedParamsMap] = useState({});
 	const [loadingMap, setLoadingMap] = useState({});
+	const [errorMap, setErrorMap] = useState({});
 	const [rowIds, setRowIds] = useState([1]);
 	const [mergeCompare, setMergeCompare] = useState(false);
+
+	// Read the latest payloads/date range at click time without making
+	// handleSearch's identity change (and re-render every memoized row) on
+	// each keystroke. Also keeps the fetch out of a state updater, which
+	// StrictMode runs twice.
+	const payloadsRef = useRef(payloads);
+	const dateTimeRef = useRef(globalDateTime);
+	useEffect(() => {
+		payloadsRef.current = payloads;
+	}, [payloads]);
+	useEffect(() => {
+		dateTimeRef.current = globalDateTime;
+	}, [globalDateTime]);
+	// Per-row request counter: only the latest Analyze click may write state.
+	const requestIdsRef = useRef({});
 
 	const handleFieldChange = useCallback((id, key, value) => {
 		setPayloads((prev) => ({ ...prev, [id]: { ...prev[id], [key]: value } }));
 	}, []);
 
-	const handleSearch = useCallback(
-		(id) => {
-			setPayloads((prevPayloads) => {
-				const currentPayload = prevPayloads[id];
-				if (!currentPayload?.slave_id) {
-					return prevPayloads;
-				}
+	const handleSearch = useCallback(async (id) => {
+		const currentPayload = payloadsRef.current[id];
+		const slaveId = currentPayload?.slave_id?.value;
+		const selectedParams = currentPayload?.parameters || [];
+		const parameterValues = selectedParams
+			.map((p) => p?.value)
+			.filter(Boolean)
+			.join(',');
 
-				setLoadingMap((prev) => ({ ...prev, [id]: true }));
-				(async () => {
-					try {
-						const slaveId = currentPayload.slave_id?.value ?? '';
-						const parameterValues = currentPayload.parameters
-							? currentPayload.parameters
-									.map((p) => p?.value)
-									.filter(Boolean)
-									.join(',')
-							: '';
+		// `parameters` is required by the AHU analytics API.
+		if (!slaveId || !parameterValues) {
+			return;
+		}
 
-						const startDateObj = globalDateTime?.[0];
-						const endDateObj = globalDateTime?.[1];
-						const formattedStart = startDateObj?.isValid?.()
-							? startDateObj.format('YYYY-MM-DD[T]HH:mm:ss')
-							: '';
-						const formattedEnd = endDateObj?.isValid?.()
-							? endDateObj.format('YYYY-MM-DD[T]HH:mm:ss')
-							: '';
+		const [start, end] = dateTimeRef.current || [];
+		const requestId = (requestIdsRef.current[id] || 0) + 1;
+		requestIdsRef.current[id] = requestId;
+		const isLatest = () => requestIdsRef.current[id] === requestId;
 
-						const url = API_URLS.AHU_ANALYTICS_DATA(
-							slaveId,
-							parameterValues,
-							formattedStart,
-							formattedEnd
-						);
-						const res = await api.get(url);
-						if (res?.success) {
-							setAnalyticsDataMap((prev) => ({ ...prev, [id]: res.data }));
-							setSelectedParamsMap((prev) => ({
-								...prev,
-								[id]: currentPayload.parameters,
-							}));
-						}
-					} catch (error) {
-						console.error(`AHU analytics API error on row ${id}:`, error);
-					} finally {
-						setLoadingMap((prev) => ({ ...prev, [id]: false }));
-					}
-				})();
-
-				return prevPayloads;
-			});
-		},
-		[globalDateTime]
-	);
+		setLoadingMap((prev) => ({ ...prev, [id]: true }));
+		setErrorMap((prev) => ({ ...prev, [id]: null }));
+		try {
+			const res = await api.get(
+				API_URLS.AHU_ANALYTICS_DATA(
+					slaveId,
+					parameterValues,
+					formatApiDateTime(start),
+					formatApiDateTime(end)
+				)
+			);
+			if (!isLatest()) {
+				return;
+			}
+			if (!res?.success) {
+				throw { data: res };
+			}
+			// Points sit at `data.data`; units per parameter at `meta.parameters`.
+			setAnalyticsDataMap((prev) => ({
+				...prev,
+				[id]: {
+					data: Array.isArray(res?.data?.data) ? res.data.data : [],
+					units: res?.meta?.parameters || {},
+				},
+			}));
+			setSelectedParamsMap((prev) => ({ ...prev, [id]: selectedParams }));
+		} catch (error) {
+			if (!isLatest()) {
+				return;
+			}
+			console.error(`AHU analytics API error on row ${id}:`, error);
+			setAnalyticsDataMap((prev) => ({ ...prev, [id]: null }));
+			setErrorMap((prev) => ({
+				...prev,
+				[id]: getAhuErrorMessage(error, 'Unable to load AHU analytics.'),
+			}));
+		} finally {
+			if (isLatest()) {
+				setLoadingMap((prev) => ({ ...prev, [id]: false }));
+			}
+		}
+	}, []);
 
 	const handleReset = useCallback((id, shouldRemoveRow = false) => {
+		// Drop any in-flight response for this row.
+		requestIdsRef.current[id] = (requestIdsRef.current[id] || 0) + 1;
+		setLoadingMap((prev) => ({ ...prev, [id]: false }));
+		setErrorMap((prev) => {
+			const c = { ...prev };
+			delete c[id];
+			return c;
+		});
 		if (shouldRemoveRow && id !== 1) {
 			setRowIds((prev) => prev.filter((rowId) => rowId !== id));
 			setPayloads((prev) => {
@@ -594,13 +662,6 @@ const AHUAnalytics = () => {
 	const addNewComparisonRow = useCallback(() => {
 		setRowIds((prev) => [...prev, Math.max(...prev, 0) + 1]);
 	}, []);
-
-	const slaveOptions = useMemo(
-		() =>
-			slavesData?.map((f) => ({ label: f?.slave_name, value: f?.slave_id })) ||
-			[],
-		[slavesData]
-	);
 
 	// Stable across renders unless payloads actually changes — passing this
 	// (instead of the raw `payloads` map) into AnalyticsRow means each row's
@@ -646,6 +707,12 @@ const AHUAnalytics = () => {
 				showMergeOption={rowIds.length > 1}
 			/>
 
+			{slavesError && (
+				<Alert severity="error" sx={{ mt: 1 }}>
+					{slavesError}
+				</Alert>
+			)}
+
 			<Box
 				flex={1}
 				minHeight={0}
@@ -670,10 +737,10 @@ const AHUAnalytics = () => {
 							rawAnalytics={analyticsDataMap[id]}
 							currentSelectedParams={selectedParamsMap[id]}
 							isLoading={loadingMap[id]}
+							error={errorMap[id]}
 							payload={payloads[id]}
 							slaveOptions={slaveOptions}
 							usedDeviceIds={usedDeviceIds}
-							parametersData={parametersData}
 							handleFieldChange={handleFieldChange}
 							handleSearch={handleSearch}
 							handleReset={handleReset}

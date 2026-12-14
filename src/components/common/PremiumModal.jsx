@@ -30,6 +30,11 @@ const PremiumModal = ({
 	open,
 	onClose,
 	title,
+	// Optional second line under the title; also switches the header to the
+	// larger, tinted "detail" style (used by the AHU control dialog).
+	subtitle,
+	// Breakpoint key ('xs' | 'sm' | ...) or a pixel width for the paper.
+	maxWidth,
 	content,
 	onConfirm,
 	confirmText = 'Confirm',
@@ -73,7 +78,15 @@ const PremiumModal = ({
 		<StyledDialog
 			open={open}
 			onClose={loading ? undefined : onClose}
-			maxWidth={isLogout ? 'xs' : isChart ? 'lg' : 'sm'}
+			maxWidth={
+				typeof maxWidth === 'string'
+					? maxWidth
+					: isLogout
+					  ? 'xs'
+					  : isChart
+					    ? 'lg'
+					    : 'sm'
+			}
 			fullWidth
 			TransitionComponent={Zoom}
 			transitionDuration={{ enter: 220, exit: 160 }}
@@ -84,7 +97,9 @@ const PremiumModal = ({
 							maxHeight: '90vh',
 							m: { xs: 1, sm: 3 },
 					  }
-					: undefined,
+					: typeof maxWidth === 'number'
+					  ? { maxWidth }
+					  : undefined,
 			}}
 			TransitionProps={{
 				onEntered: () => {
@@ -105,11 +120,12 @@ const PremiumModal = ({
 					fontWeight: 'bold',
 					borderBottom: isLogout ? 'none' : '1px solid',
 					borderColor: isLogout ? 'transparent' : 'divider',
-					pt: isLogout ? 3 : isChart ? 1.25 : 1.5,
-					pb: isChart ? 1.25 : 1,
-					pr: isChart ? 1.25 : 1.5,
-					pl: isLogout ? 3 : isChart ? 2 : 2.5,
+					pt: isLogout ? 3 : isChart ? 1.25 : subtitle ? 2.5 : 1.5,
+					pb: isChart ? 1.25 : subtitle ? 2 : 1,
+					pr: isChart ? 1.25 : subtitle ? 2 : 1.5,
+					pl: isLogout ? 3 : isChart ? 2 : subtitle ? 3 : 2.5,
 					gap: 1,
+					...(subtitle && { backgroundColor: 'surface.muted' }),
 				}}
 			>
 				<Box
@@ -122,12 +138,32 @@ const PremiumModal = ({
 						<LogoutOutlined sx={{ color: 'error.main', fontSize: '22px' }} />
 					)}
 					<Box sx={{ width: '100%' }}>
-						<ResponsiveTextWrapper
-							fontWeight="bold"
-							fontSize={isLogout ? '18px' : '16px'}
-							component="span"
-							value={finalTitle}
-						/>
+						{subtitle ? (
+							<>
+								<Typography
+									component="h2"
+									sx={{ fontWeight: 800, fontSize: '22px', lineHeight: 1.25 }}
+								>
+									{finalTitle}
+								</Typography>
+								<Typography
+									sx={{
+										mt: 0.75,
+										fontSize: '12.5px',
+										color: 'text.secondary',
+									}}
+								>
+									{subtitle}
+								</Typography>
+							</>
+						) : (
+							<ResponsiveTextWrapper
+								fontWeight="bold"
+								fontSize={isLogout ? '18px' : '16px'}
+								component="span"
+								value={finalTitle}
+							/>
+						)}
 					</Box>
 				</Box>
 

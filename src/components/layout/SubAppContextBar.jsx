@@ -4,9 +4,8 @@ import { alpha } from '@mui/material/styles';
 import { useLocation, useNavigate } from 'react-router-dom';
 
 import { useApplications } from '../../contexts/ApplicationContext';
-import { getPagePath } from '../../helpers/pageMapping.jsx';
 import {
-	getSubAppPagePath,
+	getSubAppLandingPath,
 	getSubAppRouteContext,
 	getSubApps,
 } from '../../helpers/subApps.jsx';
@@ -32,12 +31,10 @@ export const SubAppContextBar = () => {
 
 	const handleSubAppChange = (_event, subAppCode) => {
 		const subApp = subApps.find((item) => item.code === subAppCode);
-		const landingPage = subApp?.default_landing_page || subApp?.pages?.[0];
-
-		if (landingPage) {
-			const path = subApp.is_application_root
-				? getPagePath(landingPage, selectedApp)
-				: getSubAppPagePath(selectedApp, subAppCode, landingPage);
+		// First page the frontend can render — the API's first page (e.g. AHU
+		// DASHBOARD) may not have a screen yet.
+		const path = getSubAppLandingPath(selectedApp, subApp);
+		if (path) {
 			navigate(path);
 		}
 	};
@@ -109,7 +106,7 @@ export const SubAppContextBar = () => {
 					<Tab
 						key={subApp.code}
 						value={subApp.code}
-						disabled={!subApp.pages?.length}
+						disabled={!getSubAppLandingPath(selectedApp, subApp)}
 						icon={<SensorsIcon sx={{ fontSize: 17 }} />}
 						iconPosition="start"
 						label={subApp.name}

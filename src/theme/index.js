@@ -27,6 +27,7 @@ export const buildTheme = (mode) => {
 			// Custom tokens — usable in sx: "surface.muted", "brand.gold", ...
 			surface: palette.surface,
 			energyAnalytics: palette.energyAnalytics,
+			control: palette.control,
 			brand: BRAND,
 		},
 		shape: {

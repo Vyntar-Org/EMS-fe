@@ -32,6 +32,7 @@ import {
 	isSidebarPage,
 } from '../../helpers/pageMapping.jsx';
 import {
+	getNavigableSubAppPages,
 	getSubAppPagePath,
 	getSubAppRouteContext,
 } from '../../helpers/subApps.jsx';
@@ -226,7 +227,11 @@ export const Sidebar = ({
 	// The sidebar owns page navigation only. Its page collection follows the
 	// route: application pages on parent routes, sub-app pages on sub-app routes.
 	// Settings lives in the header's account menu, so it is left out here.
-	const visiblePages = (activeSubApp?.pages || pages).filter(isSidebarPage);
+	// Sub-app pages without a frontend screen yet (e.g. AHU DASHBOARD/REPORTS)
+	// are hidden rather than linking to /unauthorized.
+	const visiblePages = (
+		activeSubApp ? getNavigableSubAppPages(activeSubApp) : pages
+	).filter(isSidebarPage);
 
 	const getPageDisplayName = (pageCode) => {
 		const info = pageDisplayInfo[pageCode];
