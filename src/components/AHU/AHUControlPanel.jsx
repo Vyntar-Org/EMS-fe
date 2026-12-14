@@ -26,7 +26,9 @@ import {
 	ahuModeToCommand,
 	ahuStatusToCommand,
 	formatAhuTimestamp,
+	getAhuCommandRequestedAt,
 	isAhuCommandInFlight,
+	isAhuCommandStale,
 } from '../../helpers/ahu';
 import { api } from '../../helpers/api';
 import { API_URLS } from '../../helpers/apiUrls';
@@ -361,12 +363,14 @@ const AHUControlPanel = ({ machine, onAcked, onClose }) => {
 		[applyTerminal]
 	);
 
+	// `startedAt` anchors the 30s ACK window: now for a command just sent, the
+	// command's own request time for one found already in flight.
 	const trackCommand = useCallback(
-		(nextCommand) => {
+		(nextCommand, startedAt = Date.now()) => {
 			setCommand(nextCommand);
 			if (isAhuCommandInFlight(nextCommand)) {
 				setPhase(PHASE.IN_FLIGHT);
-				pollStartedAtRef.current = Date.now();
+				pollStartedAtRef.current = startedAt;
 				pollCommand(nextCommand.id);
 			} else {
 				applyTerminal(nextCommand);
@@ -386,8 +390,9 @@ const AHUControlPanel = ({ machine, onAcked, onClose }) => {
 			if (!mountedRef.current) {
 				return;
 			}
-			if (isAhuCommandInFlight(latest)) {
-				trackCommand(latest);
+			// A stale command is left for the backend to supersede on the next SET.
+			if (isAhuCommandInFlight(latest) && !isAhuCommandStale(latest)) {
+				trackCommand(latest, getAhuCommandRequestedAt(latest) ?? Date.now());
 			} else {
 				setPhase(PHASE.IDLE);
 			}

@@ -97,6 +97,27 @@ export const AHU_COMMAND_POLL_CAP_MS = 30_000;
 export const isAhuCommandInFlight = (command) =>
 	AHU_COMMAND_IN_FLIGHT.includes(command?.status);
 
+// When the command was requested, in ms, or null if unknown. Uses
+// requested_at (timezone-aware) rather than published_at, which the backend
+// stores as a naive IST wall-clock.
+export const getAhuCommandRequestedAt = (command) => {
+	const requestedAt = dayjs(command?.requested_at);
+	return command?.requested_at && requestedAt.isValid()
+		? requestedAt.valueOf()
+		: null;
+};
+
+// An in-flight command older than the ACK window will never be acknowledged.
+// The backend only marks it TIMED_OUT when the next command is sent (or by a
+// sweep), so the status API can keep reporting it as PUBLISHED. Treat it as
+// over, so it doesn't lock the controls every time the dialog is opened.
+export const isAhuCommandStale = (command) => {
+	const requestedAt = getAhuCommandRequestedAt(command);
+	return (
+		requestedAt !== null && Date.now() - requestedAt >= AHU_COMMAND_POLL_CAP_MS
+	);
+};
+
 // --- Card illustration ----------------------------------------------------
 
 // The running SVG animates the fan and airflow; the stopped one is the same
