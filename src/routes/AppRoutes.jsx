@@ -1,5 +1,5 @@
 import { LinearProgress } from '@mui/material';
-import { Suspense, useEffect, useMemo } from 'react';
+import { lazy, Suspense, useEffect, useMemo } from 'react';
 import { Routes, Route, Navigate, useParams } from 'react-router-dom';
 
 import { useApplications } from '../contexts/ApplicationContext';
@@ -16,6 +16,10 @@ import Unauthorized from '../pages/Unauthorized.jsx';
 
 import { routesConfig } from './config';
 import { ProtectedRoute } from './ProtectedRoute';
+
+const EnergyAnalyticsDashboard = lazy(
+	() => import('../components/Dashboards/Dashboard2/EnergyAnalyticsDashboard')
+);
 
 // Suspense fallback for lazy-loaded page chunks — a slim top bar instead of
 // a full loader that blanks out the main container, since pages already
@@ -160,6 +164,14 @@ export const AppRoutes = () => {
 
 			{/* Private Routes */}
 			<Route element={<PrivateLayout />}>
+				<Route
+					path="energy/dashboard2"
+					element={
+						<Suspense fallback={<RouteLoadingBar />}>
+							<EnergyAnalyticsDashboard />
+						</Suspense>
+					}
+				/>
 				{/* Root redirect to first page of selected app */}
 				<Route index element={<Navigate to={getDefaultPagePath} replace />} />
 
