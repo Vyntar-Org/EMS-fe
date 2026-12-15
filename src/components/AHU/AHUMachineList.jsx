@@ -733,7 +733,10 @@ const AHUCard = ({ machine, onOpenTrend, onOpenControl }) => {
 						<CalendarMonthRounded sx={{ fontSize: 14 }} />
 						<Typography
 							noWrap
-							sx={{ fontSize: MACHINE_CARD_DESIGN.helperSize }}
+							sx={{
+								fontSize: MACHINE_CARD_DESIGN.helperSize,
+								fontWeight: 600,
+							}}
 						>
 							{isOnline ? '' : 'Last seen '}
 							{formatAhuTimestamp(machine?.last_updated) || '-'}

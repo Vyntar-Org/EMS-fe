@@ -235,7 +235,8 @@ const StatusBanner = ({ phase, command, message, autoClosing }) => {
 	if (phase === PHASE.STALLED) {
 		return (
 			<Alert severity="warning" icon={<HourglassTopRounded />}>
-				Please try again in a few seconds.
+				Data is not acknowledged by the device. Please try again in a few
+				seconds.
 			</Alert>
 		);
 	}
@@ -456,11 +457,15 @@ const AHUControlPanel = ({ machine, onAcked, onClose }) => {
 		return body;
 	};
 
+	// An offline unit can't receive a command, so SET stays disabled until it
+	// reconnects (the list re-polls, so this updates while the dialog is open).
+	const isOffline = machine?.status === 'OFFLINE';
+
 	const body = buildBody();
 	const hasControlField = Object.keys(body).length > 1;
 
 	const handleSubmit = async () => {
-		if (!hasControlField || setpointInvalid) {
+		if (isOffline || !hasControlField || setpointInvalid) {
 			return;
 		}
 		setFieldError('');
@@ -510,14 +515,12 @@ const AHUControlPanel = ({ machine, onAcked, onClose }) => {
 	const controlsLocked = ![PHASE.IDLE, PHASE.ACKED, PHASE.FAILED].includes(
 		phase
 	);
-	const isOffline = machine?.status === 'OFFLINE';
 
 	return (
 		<Stack spacing={2.25}>
 			{isOffline && phase !== PHASE.FORBIDDEN && (
 				<Alert severity="warning">
-					This unit is offline. A command will likely time out until it
-					reconnects.
+					This unit is offline. Commands can be sent once it reconnects.
 				</Alert>
 			)}
 
@@ -603,7 +606,9 @@ const AHUControlPanel = ({ machine, onAcked, onClose }) => {
 								<CircularProgress size={16} color="inherit" />
 							) : null
 						}
-						disabled={controlsLocked || !hasControlField || setpointInvalid}
+						disabled={
+							isOffline || controlsLocked || !hasControlField || setpointInvalid
+						}
 						onClick={handleSubmit}
 						sx={{
 							height: 44,
